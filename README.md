@@ -213,5 +213,14 @@ py run_forage.py --busca fotossintese --limite 5
 py run_forage.py --categoria Biologia --limite 20
 ```
 
-Próximas peças da v4: tokenizer BPE, transformer definido pelo genoma
-e provas de raciocínio como parte do fitness.
+Fase 2 pronta: tokenizer BPE byte-level treinado no próprio acervo e
+transformer definido pelo genoma (profundidade, cabeças, contexto e
+FFN nos genes; d_model resolvido para caber no orçamento).
+
+```powershell
+py run_v4.py --preset leve    # smoke test no acervo atual
+py run_v4.py --preset metade  # 64 MiB de orçamento, metade da VRAM
+```
+
+Próxima peça: provas de raciocínio como parte do fitness e evolução
+do genoma do transformer sobre o acervo.
