@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -70,7 +71,7 @@ def parse_extract_response(payload: dict) -> list[Article]:
 class WikiForager:
     """Lê artigos da Wikipedia PT por busca ou categoria, com cache local."""
 
-    def __init__(self, cache_dir: str | Path = "data/wiki", pause_s: float = 0.5):
+    def __init__(self, cache_dir: str | Path = "data/wiki", pause_s: float = 1.0):
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.manifest_path = self.cache_dir / "manifest.jsonl"
@@ -83,13 +84,34 @@ class WikiForager:
 
     def _api(self, params: dict) -> dict:
         query = urllib.parse.urlencode(
-            {"action": "query", "format": "json", "formatversion": "2", **params}
+            {
+                "action": "query",
+                "format": "json",
+                "formatversion": "2",
+                "maxlag": "5",
+                **params,
+            }
         )
         request = urllib.request.Request(
-            f"{API_URL}?{query}", headers={"User-Agent": USER_AGENT}
+            f"{API_URL}?{query}",
+            headers={"User-Agent": USER_AGENT, "Api-User-Agent": USER_AGENT},
         )
-        with urllib.request.urlopen(request, timeout=30) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+        delay = 2.0
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as error:
+                if error.code not in (429, 503) or attempt == 4:
+                    raise
+                retry_after = error.headers.get("Retry-After") if error.headers else None
+                wait = float(retry_after) if retry_after and retry_after.isdigit() else delay
+                wait = min(wait, 60.0)
+                print(f"  Wikipedia pediu calma (HTTP {error.code}); "
+                      f"esperando {wait:.0f}s e tentando de novo...")
+                time.sleep(wait)
+                delay *= 2
         if self.pause_s:
             time.sleep(self.pause_s)
         return payload

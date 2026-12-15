@@ -9,6 +9,7 @@ registrando fonte, data e licença de cada leitura.
 """
 import argparse
 import sys
+import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
@@ -29,10 +30,18 @@ def main() -> None:
 
     forager = WikiForager(cache_dir=args.cache)
     print(f"já lidos antes: {forager.read_count} artigos")
-    if args.busca:
-        articles = forager.forage_search(args.busca, limit=args.limite)
-    else:
-        articles = forager.forage_category(args.categoria, limit=args.limite)
+    try:
+        if args.busca:
+            articles = forager.forage_search(args.busca, limit=args.limite)
+        else:
+            articles = forager.forage_category(args.categoria, limit=args.limite)
+    except urllib.error.HTTPError as error:
+        if error.code == 429:
+            print("A Wikipedia limitou o ritmo de leitura (HTTP 429). "
+                  "O que já foi lido está salvo no cache; espera alguns "
+                  "minutos e roda de novo que ela continua de onde parou.")
+            return
+        raise
     for article in articles:
         print(f"  leu: {article.title} ({article.chars} caracteres)")
     total = len(forager.corpus_text())
