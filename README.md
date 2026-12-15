@@ -188,10 +188,11 @@ py run_v3.py --preset metade   # GPU, evolução maior, até 16 MiB
 
 Compara três origens de peso na mesma arquitetura: init aleatório +
 treino, CPPN puro sem treino e CPPN-init + treino. Resultado do preset
-leve em [RESULTS_V3.md](RESULTS_V3.md): CPPN puro ainda perde para o
-acaso e CPPN-init empata com init aleatório — a estrutura da CPPN, com
-essa quantidade de evolução, ainda não paga o próprio custo. O preset
-`metade` (evolução maior, fitness em 256 KiB) é o teste que falta.
+leve em [RESULTS_V3.md](RESULTS_V3.md) e do preset `metade` numa RTX
+5060 em [RESULTS_V3_RTX5060.md](RESULTS_V3_RTX5060.md): CPPN puro perde
+feio para o acaso e piora ao crescer; CPPN-init vence o init aleatório
+de 64 KiB a 4 MiB por margens pequenas, mas perde em 16 MiB. Nesta
+escala, o genoma bom define a forma e o gradiente escreve os pesos.
 
 ## Licença
 
