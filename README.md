@@ -222,5 +222,15 @@ py run_v4.py --preset leve    # smoke test no acervo atual
 py run_v4.py --preset metade  # 64 MiB de orçamento, metade da VRAM
 ```
 
-Próxima peça: provas de raciocínio como parte do fitness e evolução
-do genoma do transformer sobre o acervo.
+A criatura tem memória: cada rodada salva checkpoint em
+`data/checkpoint-<preset>.pt` (fora do git) e a próxima continua de
+onde parou, em vez de recomeçar do zero; `--novo` apaga esse passado.
+Se o acervo crescer 50% desde o treino do tokenizer, ele retreina
+sozinho (e o checkpoint antigo é descartado, pois os ids mudam).
+No fim de cada rodada ela faz uma prova de raciocínio gerada por
+regra (aritmética, sequência, comparação, silogismo; nunca entra no
+treino): nota é a fração em que ela prefere a continuação certa à
+errada — 50% é chute entre duas.
+
+Próxima peça: evolução do genoma do transformer com fitness =
+perplexidade no acervo + nota da prova.
