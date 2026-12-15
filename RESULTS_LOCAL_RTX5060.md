@@ -25,10 +25,18 @@ para 0,459) e vitória sobre a baseline em todos os orçamentos. As
 curvas ainda desciam no passo 2.000, então treino mais longo deve
 melhorar os números.
 
-Ressalvas: corpus sintético, uma semente, e a rede de 16 MiB usou só
-7,2 MiB do orçamento por um limite do solver de largura — corrigido
-depois desta rodada (preenchimento de ~100% verificado), o que pode
-mudar o número de 16 MiB numa próxima execução.
+Ressalvas: corpus sintético e uma semente. Na primeira rodada a rede
+de 16 MiB usou só 7,2 MiB do orçamento por um limite do solver de
+largura; corrigido o solver, Rodrigo rodou de novo e a rede nasceu com
+18.629 neurônios e 4.194.111 parâmetros (16.383,2 de 16.384 KiB),
+loss **0,396** e perplexidade **1,49** — o restante da tabela repetiu
+exatamente, como esperado numa execução determinística. A amostra da
+rodada com orçamento cheio já sai quase gramatical:
+
+> maria vive em curitiba e trabalha como professora. se juntar dinheiro
+> suficiente, pedre compra um boralho trabalha como cozinheira.
+> perguntaram a idade de ferram na feira, e a resposta foi nove e meio
+> anos e ainda lembra do primeiro dianco o meca em quitandinha, todo mu
 
 Amostra gerada pela maior rede:
 
