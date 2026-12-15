@@ -1,0 +1,19 @@
+O dna guarda as regras de construcao do corpo, mas nao guarda o desenho de cada celula. Uma celula se divide, depois se divide de novo, e as filhas se diferenciam conforme o lugar onde nascem. Umas viram pele, outras viram musculo, outras viram neuronios. O genoma e pequeno, o organismo e grande. A receita e curta, o resultado ocupa o corpo inteiro.
+
+O cerebro humano nao nasce pronto. Ele cresce, conecta, poda e reorganiza. Neuronios que disparam juntos se fortalecem juntos, e conexoes sem uso enfraquecem ate sumir. Aprender e mudar a estrutura, nao apenas ajustar numeros. A memoria mora nas conexoes, e as conexoes mudam com a experiencia de cada dia.
+
+Uma rede neural comum e um predio ja construido. Alguem definiu as camadas, os tamanhos e as ligacoes antes do treino comecar. O modelo aprende dentro da forma que recebeu. Mas e se a forma tambem pudesse nascer de uma receita pequena, como um organismo que cresce ate ocupar a memoria disponivel da maquina?
+
+Imagine um genoma digital com poucos genes. Um gene diz quantas camadas nascem. Outro diz a densidade das conexoes. Outro diz quantas celulas viram um tipo ou outro de neuronio. O desenvolvimento desdobra o genoma numa rede concreta, do tamanho que o orcamento de memoria permitir. A mesma receita, numa maquina maior, gera um cerebro maior.
+
+Nem toda multiplicacao e crescimento. Uma celula que se divide sem controle vira tumor. Uma rede que cresce sem criterio vira ruido. Por isso o organismo precisa de selecao, de poda e de morte programada. O que ajuda sobrevive, o que atrapalha desaparece. Evolucao e o filtro que separa estrutura de bagunca.
+
+A linguagem e o teste mais exigente para uma rede pequena. Prever o proximo caractere parece simples, mas exige memoria, padrao e contexto. Quem aprende a prever texto aprende um pouco da forma do mundo que o texto descreve. Cada letra prevista e uma aposta sobre o que vem depois.
+
+O experimento e simples de enunciar e dificil de fazer funcionar. Primeiro, o genoma gera a rede. Depois, a rede aprende com dados. Depois, o genoma sofre mutacao e a selecao guarda os melhores. Geracao apos geracao, a receita melhora. Se a receita for boa, ela escala: mais memoria, rede maior, previsao melhor.
+
+Nao sabemos se funciona. Pode ser que a receita pequena nao carregue informacao suficiente. Pode ser que o custo de evoluir seja maior que o ganho. Pode ser que arquiteturas desenhadas a mao continuem vencendo. Mas a pergunta e boa demais para ficar so no banho. A gente testa, mede e olha o numero.
+
+O dna guarda as regras, a celula executa as regras, o corpo e o resultado das regras. O genoma digital guarda as regras, o desenvolvimento executa as regras, a rede e o resultado das regras. Se a analogia segurar, uma maquina com mais memoria nao precisa de um modelo novo, precisa so deixar o mesmo genoma crescer mais.
+
+Crescer nao e o mesmo que aprender. Um cerebro grande sem experiencia e apenas tecido. Uma rede grande sem dados e apenas numero. O genoma define como aprender, os dados ensinam o que aprender. Receita e ambiente trabalham juntos, como sempre trabalharam na natureza.
