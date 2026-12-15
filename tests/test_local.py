@@ -26,6 +26,13 @@ class TestPresets(unittest.TestCase):
         backend, _ = pick_device("cpu")
         self.assertEqual(backend, "numpy")
 
+    def test_device_index_for_vram_fraction(self):
+        # Regressao: set_per_process_memory_fraction exige indice explicito.
+        from genoma_llm.torch_model import device_index
+
+        self.assertEqual(device_index("cuda", current=0), 0)
+        self.assertEqual(device_index("cuda:1", current=0), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

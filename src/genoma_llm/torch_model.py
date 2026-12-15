@@ -21,7 +21,20 @@ def torch_cuda_available() -> bool:
     return bool(torch.cuda.is_available())
 
 
+def device_index(device: str, current: int = 0) -> int:
+    """Indice numerico do device ('cuda' -> atual, 'cuda:1' -> 1).
+
+    torch.cuda.set_per_process_memory_fraction exige indice explicito;
+    passar torch.device('cuda') sem indice levanta ValueError.
+    """
+    if ":" in device:
+        return int(device.rsplit(":", 1)[1])
+    return current
+
+
 class TorchLM:
+    _vram_fraction_set = False
+
     def __init__(
         self, arch: Architecture, seed: int = 0, device: str = "cuda",
         vram_fraction: float | None = None,
@@ -31,8 +44,14 @@ class TorchLM:
         self.torch = torch
         self.arch = arch
         self.device = torch.device(device)
-        if self.device.type == "cuda" and vram_fraction is not None:
-            torch.cuda.set_per_process_memory_fraction(vram_fraction, self.device)
+        if (
+            self.device.type == "cuda"
+            and vram_fraction is not None
+            and not TorchLM._vram_fraction_set
+        ):
+            index = device_index(device, torch.cuda.current_device())
+            torch.cuda.set_per_process_memory_fraction(vram_fraction, index)
+            TorchLM._vram_fraction_set = True
         generator = torch.Generator(device="cpu").manual_seed(seed)
         v, e = arch.vocab_size, arch.embedding_dim
 
