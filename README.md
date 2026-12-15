@@ -74,7 +74,10 @@ rodada em GPU colapsou a partir de 1 MiB), lr escalado por orçamento,
 cosine decay e grad clipping e escala de 16 KiB até
 **4 MiB em CPU** ou **16 MiB em GPU**. Sem PyTorch/CUDA, cai para
 CPU/numpy automaticamente. A semente padrão é a 1, justamente a que
-quebrou na v2. Resultados em `RESULTS_LOCAL.md` (fora do git).
+quebrou na v2. Resultados em `RESULTS_LOCAL.md` (fora do git). A rodada do preset
+`metade` numa RTX 5060 (semente 1) deu **5/5**: escala monotônica de
+16 KiB a 16 MiB e vitória sobre a baseline em todos os orçamentos —
+detalhes em [RESULTS_LOCAL_RTX5060.md](RESULTS_LOCAL_RTX5060.md).
 
 ## v2 — corpus maior, contexto longo, treino longo
 

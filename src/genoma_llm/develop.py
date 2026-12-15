@@ -64,6 +64,27 @@ class Architecture:
 def _make_mask(
     layer: int, n_out: int, n_in: int, density: float, locality: float
 ) -> list[list[bool]]:
+    if n_out * n_in > 100_000:
+        try:
+            import numpy as np
+        except ImportError:
+            pass
+        else:
+            i = np.arange(n_out, dtype=np.uint32)[:, None]
+            j = np.arange(n_in, dtype=np.uint32)[None, :]
+            x = (i + 1) * np.uint32(374761393) + (j + 1) * np.uint32(668265263) \
+                + np.uint32((layer + 1) * 2246822519 & 0xFFFFFFFF)
+            x = (x ^ (x >> np.uint32(13))) * np.uint32(1274126177)
+            u = (x & np.uint32(0xFFFFFF)).astype(np.float32) / np.float32(0x1000000)
+            pos_i = (np.arange(n_out) / max(1, n_out - 1))[:, None]
+            pos_j = (np.arange(n_in) / max(1, n_in - 1))[None, :]
+            prob = np.maximum(0.02, density * (1.0 - locality * 0.85 * np.abs(pos_i - pos_j)))
+            mask_np = u < prob
+            empty = ~mask_np.any(axis=1)
+            if empty.any():
+                nearest = np.argmin(np.abs(pos_j - pos_i), axis=1)
+                mask_np[np.arange(n_out)[empty], nearest[empty]] = True
+            return mask_np.tolist()
     mask: list[list[bool]] = []
     for i in range(n_out):
         pos_i = i / max(1, n_out - 1)
@@ -160,17 +181,18 @@ def _build(
             lo = mid
         else:
             hi = mid - 1
-    width = lo
-    dims, masks, params = count_and_masks(width)
-    while params > budget_params and width > 4:
-        width -= 1
-        dims, masks, params = count_and_masks(width)
-    for _ in range(16):
-        next_dims, next_masks, next_params = count_and_masks(width + 1)
-        if next_params > budget_params:
-            break
-        width += 1
-        dims, masks, params = next_dims, next_masks, next_params
+    # Busca binaria exata ao redor da estimativa: a rede tem que ocupar
+    # (quase) todo o orcamento, em qualquer escala.
+    lo_exact, hi_exact = 4, max(8, lo * 2)
+    while approx_params(hi_exact) <= budget_params:
+        hi_exact *= 2
+    while lo_exact < hi_exact:
+        mid = (lo_exact + hi_exact + 1) // 2
+        if count_and_masks(mid)[2] <= budget_params:
+            lo_exact = mid
+        else:
+            hi_exact = mid - 1
+    dims, masks, params = count_and_masks(lo_exact)
     activations = tuple(
         _make_activations(layer, dims[layer], activation_mix)
         for layer in range(depth)

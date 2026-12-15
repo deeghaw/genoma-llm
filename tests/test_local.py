@@ -31,6 +31,15 @@ class TestPresets(unittest.TestCase):
         # precisa enxergar esse orcamento durante a selecao.
         self.assertIn(1024, PRESETS["metade"]["fitness_budgets_kib"])
 
+    def test_development_fills_large_budget(self):
+        # Regressao: em 16 MiB a rede usou so 7,2 MiB do orcamento.
+        from genoma_llm.develop import develop
+        from genoma_llm.genome import Genome
+
+        arch = develop(Genome.default(), 4 * 1024 * 1024, 27, profile="v2")
+        self.assertGreater(arch.size_bytes, 0.95 * 4 * 1024 * 1024)
+        self.assertLessEqual(arch.size_bytes, 4 * 1024 * 1024)
+
     def test_effective_lr_shrinks_with_budget(self):
         self.assertEqual(effective_lr(0.008, 64), 0.008)
         self.assertLess(effective_lr(0.008, 16384), 0.002)
