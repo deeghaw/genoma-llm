@@ -135,37 +135,37 @@ class WikiForager:
             articles.extend(parse_extract_response(payload))
         return articles
 
-    def forage_search(self, term: str, limit: int = 10) -> list[Article]:
+    def forage_search(self, term: str, limit: int = 10, min_chars: int = 0) -> list[Article]:
         """Busca um termo e lê os artigos mais relevantes ainda não lidos."""
         payload = self._api(
             {"list": "search", "srsearch": term, "srlimit": str(limit * 2), "srnamespace": "0"}
         )
         titles = [hit["title"] for hit in payload.get("query", {}).get("search", [])]
-        return self._read_new(titles, limit)
+        return self._read_new(titles, limit, min_chars)
 
-    def forage_category(self, category: str, limit: int = 10) -> list[Article]:
+    def forage_category(self, category: str, limit: int = 10, min_chars: int = 0) -> list[Article]:
         """Lê artigos de uma categoria (sem o prefixo 'Categoria:')."""
         payload = self._api(
             {
                 "list": "categorymembers",
                 "cmtitle": f"Categoria:{category}",
                 "cmtype": "page",
-                "cmlimit": str(limit * 2),
+                "cmlimit": str(limit * 4),
             }
         )
         titles = [
             member["title"]
             for member in payload.get("query", {}).get("categorymembers", [])
         ]
-        return self._read_new(titles, limit)
+        return self._read_new(titles, limit, min_chars)
 
-    def _read_new(self, titles: list[str], limit: int) -> list[Article]:
+    def _read_new(self, titles: list[str], limit: int, min_chars: int = 0) -> list[Article]:
         fresh: list[Article] = []
         for title in titles:
             if len(fresh) >= limit:
                 break
             for article in self._fetch_extracts([title]):
-                if article.pageid in self._seen:
+                if article.pageid in self._seen or article.chars < min_chars:
                     continue
                 self._store(article)
                 fresh.append(article)
