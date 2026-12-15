@@ -116,6 +116,22 @@ class NumpyLM:
             count += len(batch_t)
         return total / max(1, count)
 
+    def load_weights(self, generated: dict) -> None:
+        """Substitui os pesos pelos gerados pela CPPN (v3)."""
+        self.embedding = generated["embedding"].astype(np.float32).copy()
+        self.weights = [w.astype(np.float32).copy() for w in generated["weights"]]
+        self.biases = [b.astype(np.float32).copy() for b in generated["biases"]]
+        self.out_w = generated["out_w"].astype(np.float32).copy()
+        self.out_b = generated["out_b"].astype(np.float32).copy()
+        self._params = (
+            [self.embedding]
+            + [p for pair in zip(self.weights, self.biases) for p in pair]
+            + [self.out_w, self.out_b]
+        )
+        self._m = [np.zeros_like(p) for p in self._params]
+        self._v = [np.zeros_like(p) for p in self._params]
+        self._step = 0
+
     def set_lr(self, lr: float) -> None:
         self.arch.learning_rate = lr
 

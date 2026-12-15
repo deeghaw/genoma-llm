@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 RESULTS_LOCAL.md
 results/results_local.json
+RESULTS_V3_LOCAL.md
+results/results_v3_local.json

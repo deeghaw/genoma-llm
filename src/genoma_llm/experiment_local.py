@@ -87,11 +87,14 @@ def effective_lr(base_lr: float, budget_kib: float) -> float:
 def train_model(
     arch: Architecture, corpus: CorpusV2, steps: int, backend: str,
     seed: int = 0, batch_size: int = 64, checkpoints: bool = False,
+    init_weights: dict | None = None,
 ):
     budget_kib = arch.budget_bytes / 1024
     base_lr = effective_lr(arch.learning_rate, budget_kib)
     arch = dataclasses.replace(arch, learning_rate=base_lr)
     model = make_model(arch, backend, seed)
+    if init_weights is not None:
+        model.load_weights(init_weights)
     contexts, targets = corpus.train_windows(arch.context)
     val_c, val_t = corpus.val_subset(arch.context)
     rng = np.random.default_rng(seed + 777)

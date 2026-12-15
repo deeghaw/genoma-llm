@@ -98,6 +98,19 @@ class TorchLM:
             params, lr=arch.learning_rate, weight_decay=arch.weight_decay
         )
 
+    def load_weights(self, generated: dict) -> None:
+        """Substitui os pesos pelos gerados pela CPPN (v3)."""
+        torch = self.torch
+        with torch.no_grad():
+            self.embedding.copy_(
+                torch.as_tensor(generated["embedding"], device=self.device))
+            for param, w in zip(self.weights, generated["weights"]):
+                param.copy_(torch.as_tensor(w, device=self.device))
+            for param, b in zip(self.biases, generated["biases"]):
+                param.copy_(torch.as_tensor(b, device=self.device))
+            self.out_w.copy_(torch.as_tensor(generated["out_w"], device=self.device))
+            self.out_b.copy_(torch.as_tensor(generated["out_b"], device=self.device))
+
     def set_lr(self, lr: float) -> None:
         for group in self.optimizer.param_groups:
             group["lr"] = lr

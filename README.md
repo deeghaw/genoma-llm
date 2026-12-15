@@ -172,6 +172,27 @@ RESULTS.md       # saída da última execução completa
 5. **Fitness por byte e por segundo** — selecionar genomas que aprendem
    melhor *por unidade de recurso*, não só melhor em absoluto.
 
+## v3 — o genoma gera os pesos (CPPN)
+
+Nas v1/v2 o genoma definia a forma e os pesos nasciam aleatórios. Na v3
+o genoma é uma CPPN de 253 pesos (**1.012 bytes**) que recebe as
+coordenadas de cada conexão e devolve o peso dela — o fenótipo inteiro
+(embeddings, pesos, vieses, saída) nasce do genoma, em qualquer
+orçamento, com ruído de desenvolvimento determinístico para quebrar a
+simetria dos pesos vizinhos.
+
+```powershell
+py run_v3.py --preset leve     # CPU, ~1 min
+py run_v3.py --preset metade   # GPU, evolução maior, até 16 MiB
+```
+
+Compara três origens de peso na mesma arquitetura: init aleatório +
+treino, CPPN puro sem treino e CPPN-init + treino. Resultado do preset
+leve em [RESULTS_V3.md](RESULTS_V3.md): CPPN puro ainda perde para o
+acaso e CPPN-init empata com init aleatório — a estrutura da CPPN, com
+essa quantidade de evolução, ainda não paga o próprio custo. O preset
+`metade` (evolução maior, fitness em 256 KiB) é o teste que falta.
+
 ## Licença
 
 MIT.
