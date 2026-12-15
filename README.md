@@ -38,12 +38,39 @@ experimento é se essa rede maior é também **melhor**.
 ## Como rodar
 
 ```bash
-python3 run_experiment.py --quick   # versão curta (~1 min)
-python3 run_experiment.py           # versão completa (alguns minutos)
+python3 run_experiment.py --quick    # v1 curta (~1 min), Python puro
+python3 run_experiment.py            # v1 completa (alguns minutos)
+python3 run_experiment_v2.py --quick # v2 curta (requer numpy)
+python3 run_experiment_v2.py         # v2 completa (~8 min)
 python3 -m unittest discover -s tests -v
 ```
 
-Sem `pip install`, sem GPU, sem internet. Python 3.10+.
+A v1 não precisa de `pip install`, GPU nem internet. A v2 usa numpy.
+Python 3.10+.
+
+## v2 — corpus maior, contexto longo, treino longo
+
+A v1 saturou: com ~3 mil caracteres de corpus e contexto de até 6
+caracteres, qualquer rede parava no mesmo loss, tivesse ela 4 ou 64 KiB.
+A v2 corrige os gargalos sem mudar a ideia:
+
+- **Corpus ~130x maior**: português sintético gerado por gramática
+  (`src/genoma_llm/corpus_v2.py`), ~400 mil caracteres de treino e 40 mil
+  de validação de outra semente — combinações nunca vistas, mesma
+  gramática. Parágrafos têm protagonista, cidade, tema e fatos que
+  voltam depois, para memória extra ter o que aprender.
+- **Contexto longo no genoma**: o gene de contexto agora decodifica para
+  16–64 caracteres (na v1 eram 3–6, o que limitava qualquer rede).
+- **Treino de verdade**: numpy com Adam e batches, 2.500 passos por rede,
+  orçamentos de 16 KiB a 512 KiB, baseline fixa mais forte (contexto 24,
+  duas camadas densas).
+- Mesmos 12 genes, mesmo genoma de 48 bytes, mesma pergunta: **o mesmo
+  genoma, com mais memória, vira uma rede melhor?**
+
+Resultados em [RESULTS_V2.md](RESULTS_V2.md). Limitação nova e óbvia: o
+corpus é sintético — ele prova (ou refuta) a escala dentro daquela
+gramática, não em português real. O passo seguinte seria corpus real
+grande, que exige download e licença limpa.
 
 ## O que o experimento mede
 
@@ -108,8 +135,9 @@ RESULTS.md       # saída da última execução completa
    tamanho do orçamento.
 3. **Apoptose de verdade durante o treino** — neurônios pouco usados
    morrem e liberam orçamento para os vizinhos crescerem.
-4. **PyTorch + corpus maior** — sair do Python puro para medir a curva de
-   escala em orçamentos de MB/GB, onde a hipótese realmente vive ou morre.
+4. **Corpus real + orçamentos de MB/GB** — a v2 fez corpus maior e treino
+   longo em numpy; falta texto real (licença limpa) e escala onde a
+   hipótese realmente vive ou morre.
 5. **Fitness por byte e por segundo** — selecionar genomas que aprendem
    melhor *por unidade de recurso*, não só melhor em absoluto.
 

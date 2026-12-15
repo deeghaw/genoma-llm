@@ -190,10 +190,36 @@ def _build(
     )
 
 
-def develop(genome: Genome, budget_bytes: int, vocab_size: int) -> Architecture:
-    """Desdobra o genoma numa rede que ocupa (quase) todo o orcamento."""
+def develop(
+    genome: Genome, budget_bytes: int, vocab_size: int, profile: str = "v1"
+) -> Architecture:
+    """Desdobra o genoma numa rede que ocupa (quase) todo o orcamento.
+
+    profile="v1": contexto curto (3-6 caracteres), SGD, orcamentos de KiB.
+    profile="v2": contexto longo (16-64 caracteres), Adam, orcamentos
+    maiores. Os mesmos 12 genes, decodificados para outra escala -- a
+    licao da v1 foi que contexto de 6 caracteres limita qualquer rede,
+    por maior que ela seja.
+    """
     budget_params = budget_bytes // BYTES_PER_PARAM
     embedding_dim = int(round(genome.embedding_share * budget_params / vocab_size))
+    if profile == "v2":
+        genes = genome.to_dict()
+        embedding_dim = max(4, min(24, embedding_dim))
+        return _build(
+            vocab_size=vocab_size,
+            budget_params=budget_params,
+            context=16 + int(genes["context"] * 48.999),
+            embedding_dim=embedding_dim,
+            depth=1 + int(genes["depth"] * 3.999),
+            width_ratio=genome.width_ratio,
+            density=genome.density,
+            locality=genome.locality,
+            activation_mix=genome.activation_mix,
+            learning_rate=10 ** (-3.7 + 1.7 * genes["learning_rate"]),
+            weight_decay=10 ** (-4.0 + 3.0 * genes["weight_decay"]),
+            init_scale=genome.init_scale,
+        )
     embedding_dim = max(4, min(16, embedding_dim))
     return _build(
         vocab_size=vocab_size,
@@ -211,12 +237,31 @@ def develop(genome: Genome, budget_bytes: int, vocab_size: int) -> Architecture:
     )
 
 
-def develop_baseline(budget_bytes: int, vocab_size: int) -> Architecture:
+def develop_baseline(
+    budget_bytes: int, vocab_size: int, profile: str = "v1"
+) -> Architecture:
     """Rede fixa desenhada a mao, mesmo orcamento: o controle do experimento.
 
-    Contexto 4, embedding 8, uma camada oculta densa de tanh. So a largura
-    cresce com o orcamento -- e o que uma arquitetura 'configurada' faz.
+    v1: contexto 4, embedding 8, uma camada oculta densa de tanh.
+    v2: baseline mais forte -- contexto 24, embedding 16, duas camadas
+    densas de tanh, Adam. So a largura cresce com o orcamento, que e o
+    que uma arquitetura 'configurada' faz.
     """
+    if profile == "v2":
+        return _build(
+            vocab_size=vocab_size,
+            budget_params=budget_bytes // BYTES_PER_PARAM,
+            context=24,
+            embedding_dim=16,
+            depth=2,
+            width_ratio=1.0,
+            density=1.0,
+            locality=0.0,
+            activation_mix={"tanh": 1.0, "relu": 0.0, "sigmoid": 0.0},
+            learning_rate=0.003,
+            weight_decay=1e-3,
+            init_scale=1.0,
+        )
     return _build(
         vocab_size=vocab_size,
         budget_params=budget_bytes // BYTES_PER_PARAM,

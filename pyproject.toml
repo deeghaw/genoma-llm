@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "genoma-llm"
-version = "0.1.0"
+version = "0.2.0"
 description = "Experimento: um genoma digital pequeno que se desdobra numa rede neural do tamanho da memoria disponivel"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["numpy"]  # so a v2 precisa; a v1 e Python puro
 
 [tool.setuptools.packages.find]
 where = ["src"]
