@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from genoma_llm.experiment_local import PRESETS, pick_device
+from genoma_llm.experiment_local import PRESETS, effective_lr, pick_device
 
 
 class TestPresets(unittest.TestCase):
@@ -25,6 +25,16 @@ class TestPresets(unittest.TestCase):
     def test_cpu_device_falls_back_to_numpy(self):
         backend, _ = pick_device("cpu")
         self.assertEqual(backend, "numpy")
+
+    def test_metade_fitness_reaches_1mib(self):
+        # A rodada na RTX 5060 colapsou a partir de 1 MiB: o fitness
+        # precisa enxergar esse orcamento durante a selecao.
+        self.assertIn(1024, PRESETS["metade"]["fitness_budgets_kib"])
+
+    def test_effective_lr_shrinks_with_budget(self):
+        self.assertEqual(effective_lr(0.008, 64), 0.008)
+        self.assertLess(effective_lr(0.008, 16384), 0.002)
+        self.assertGreater(effective_lr(0.008, 16384), 0.0)
 
     def test_device_index_for_vram_fraction(self):
         # Regressao: set_per_process_memory_fraction exige indice explicito.

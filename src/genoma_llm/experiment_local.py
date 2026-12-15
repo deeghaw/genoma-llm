@@ -13,6 +13,7 @@ Presets:
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import os
@@ -39,8 +40,8 @@ PRESETS = {
     },
     "metade": {
         "train_chars": 1_200_000, "val_chars": 80_000,
-        "population": 8, "generations": 3,
-        "fitness_budgets_kib": [64, 256], "fitness_steps": [400, 400],
+        "population": 10, "generations": 4,
+        "fitness_budgets_kib": [64, 256, 1024], "fitness_steps": [300, 300, 300],
         "budgets_kib_cpu": [16, 64, 256, 1024, 4096],
         "budgets_kib_gpu": [16, 64, 256, 1024, 4096, 16384],
         "final_steps": 2000, "batch_size": 128,
@@ -72,10 +73,24 @@ def make_model(arch: Architecture, backend: str, seed: int):
     return NumpyLM(arch, seed=seed)
 
 
+def effective_lr(base_lr: float, budget_kib: float) -> float:
+    """LR cai com o orcamento: receita boa em 64 KiB explode em 16 MiB.
+
+    Na rodada da RTX 5060, o genoma vencedor tinha lr ~0,0079 e a rede
+    de 16 MiB divergiu (loss 3,872, pior que o acaso). Escalar o lr por
+    sqrt(256/orcamento) mantem o passo proporcional ao tamanho da rede.
+    """
+    factor = min(1.0, math.sqrt(256.0 / max(1.0, budget_kib)))
+    return base_lr * max(0.2, factor)
+
+
 def train_model(
     arch: Architecture, corpus: CorpusV2, steps: int, backend: str,
     seed: int = 0, batch_size: int = 64, checkpoints: bool = False,
 ):
+    budget_kib = arch.budget_bytes / 1024
+    base_lr = effective_lr(arch.learning_rate, budget_kib)
+    arch = dataclasses.replace(arch, learning_rate=base_lr)
     model = make_model(arch, backend, seed)
     contexts, targets = corpus.train_windows(arch.context)
     val_c, val_t = corpus.val_subset(arch.context)
@@ -84,6 +99,9 @@ def train_model(
     marks = {steps // 4, steps // 2, steps} if checkpoints else {steps}
     start = time.time()
     for step in range(1, steps + 1):
+        # Cosine decay ate 10% do lr: rede grande nao termina divergindo.
+        decay = 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * step / steps))
+        model.set_lr(base_lr * decay)
         idx = rng.integers(0, len(targets), size=batch_size)
         model.train_batch(contexts[idx], targets[idx])
         if step in marks:

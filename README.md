@@ -67,9 +67,11 @@ py run_local.py --preset metade
 ```
 
 O preset `metade` usa **metade das threads da CPU** e **metade da VRAM**,
-corpus de 1,2 milhão de caracteres, evolução com fitness em dois
-orçamentos (64 + 256 KiB — a correção da v2.1, depois que a replicação
-da v2 com outra semente não repetiu o resultado) e escala de 16 KiB até
+corpus de 1,2 milhão de caracteres, evolução com fitness em três
+orçamentos (64 + 256 + 1024 KiB — a correção da v2.1, depois que a
+replicação da v2 com outra semente não repetiu o resultado e a primeira
+rodada em GPU colapsou a partir de 1 MiB), lr escalado por orçamento,
+cosine decay e grad clipping e escala de 16 KiB até
 **4 MiB em CPU** ou **16 MiB em GPU**. Sem PyTorch/CUDA, cai para
 CPU/numpy automaticamente. A semente padrão é a 1, justamente a que
 quebrou na v2. Resultados em `RESULTS_LOCAL.md` (fora do git).

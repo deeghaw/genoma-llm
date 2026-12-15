@@ -93,9 +93,14 @@ class TorchLM:
             + [p for pair in zip(self.weights, self.biases) for p in pair]
             + [self.out_w, self.out_b]
         )
+        self._params = params
         self.optimizer = torch.optim.AdamW(
             params, lr=arch.learning_rate, weight_decay=arch.weight_decay
         )
+
+    def set_lr(self, lr: float) -> None:
+        for group in self.optimizer.param_groups:
+            group["lr"] = lr
 
     def _forward(self, contexts):
         torch = self.torch
@@ -139,6 +144,7 @@ class TorchLM:
         loss = torch.nn.functional.cross_entropy(self._forward(batch_c), batch_t)
         self.optimizer.zero_grad(set_to_none=True)
         loss.backward()
+        torch.nn.utils.clip_grad_norm_(self._params, 1.0)
         self.optimizer.step()
         with torch.no_grad():
             for w, mask in zip(self.weights, self.masks):

@@ -116,6 +116,9 @@ class NumpyLM:
             count += len(batch_t)
         return total / max(1, count)
 
+    def set_lr(self, lr: float) -> None:
+        self.arch.learning_rate = lr
+
     # -- treino -----------------------------------------------------------
     def train_batch(self, contexts: np.ndarray, targets: np.ndarray) -> float:
         arch = self.arch
@@ -144,6 +147,12 @@ class NumpyLM:
         dx = da.reshape(batch, arch.context, arch.embedding_dim)
         np.add.at(demb, contexts.reshape(-1), dx.reshape(-1, arch.embedding_dim))
         grads[id(self.embedding)] = demb
+
+        # Grad clipping global: um passo ruim nao mata a rede grande.
+        norm = math.sqrt(sum(float((g * g).sum()) for g in grads.values()))
+        if norm > 1.0:
+            for key in grads:
+                grads[key] = grads[key] / norm
 
         # Adam com weight decay desacoplado (a "apoptose" do genoma).
         self._step += 1
