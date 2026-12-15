@@ -91,7 +91,7 @@ def main() -> None:
         return
     print(f"acervo: {forager.read_count} artigos, {len(text)} caracteres")
 
-    tok_path = Path("data/tokenizer.json")
+    tok_path = Path(f"data/tokenizer-{cfg['vocab']}.json")
     if tok_path.exists():
         tokenizer = BPETokenizer.load(tok_path)
         print(f"tokenizer carregado: vocab {tokenizer.vocab_size}")
