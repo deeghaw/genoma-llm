@@ -1,0 +1,31 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from genoma_llm.experiment_local import PRESETS, pick_device
+
+
+class TestPresets(unittest.TestCase):
+    def test_metade_scales_beyond_v2(self):
+        preset = PRESETS["metade"]
+        self.assertGreaterEqual(max(preset["budgets_kib_cpu"]), 4096)
+        self.assertGreaterEqual(max(preset["budgets_kib_gpu"]), 16384)
+        self.assertGreaterEqual(preset["train_chars"], 1_000_000)
+
+    def test_fitness_uses_multiple_budgets(self):
+        # A correcao da v2.1: fitness nao pode ser num orcamento so.
+        for preset in PRESETS.values():
+            self.assertGreaterEqual(len(preset["fitness_budgets_kib"]), 2)
+            self.assertEqual(
+                len(preset["fitness_budgets_kib"]), len(preset["fitness_steps"])
+            )
+
+    def test_cpu_device_falls_back_to_numpy(self):
+        backend, _ = pick_device("cpu")
+        self.assertEqual(backend, "numpy")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -48,6 +48,32 @@ python3 -m unittest discover -s tests -v
 A v1 não precisa de `pip install`, GPU nem internet. A v2 usa numpy.
 Python 3.10+.
 
+## Rodar na sua máquina (preset local, 50% do desempenho)
+
+Windows, no PowerShell, dentro da pasta clonada:
+
+```powershell
+git pull
+py -m pip install numpy
+py run_local.py --preset leve --device cpu   # teste de fumaça, CPU
+```
+
+Para usar a GPU NVIDIA (RTX série 50 exige PyTorch com CUDA 12.8):
+
+```powershell
+py -m pip install torch --index-url https://download.pytorch.org/whl/cu128
+py -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+py run_local.py --preset metade
+```
+
+O preset `metade` usa **metade das threads da CPU** e **metade da VRAM**,
+corpus de 1,2 milhão de caracteres, evolução com fitness em dois
+orçamentos (64 + 256 KiB — a correção da v2.1, depois que a replicação
+da v2 com outra semente não repetiu o resultado) e escala de 16 KiB até
+**4 MiB em CPU** ou **16 MiB em GPU**. Sem PyTorch/CUDA, cai para
+CPU/numpy automaticamente. A semente padrão é a 1, justamente a que
+quebrou na v2. Resultados em `RESULTS_LOCAL.md` (fora do git).
+
 ## v2 — corpus maior, contexto longo, treino longo
 
 A v1 saturou: com ~3 mil caracteres de corpus e contexto de até 6
