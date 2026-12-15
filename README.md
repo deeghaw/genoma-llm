@@ -197,3 +197,21 @@ escala, o genoma bom define a forma e o gradiente escreve os pesos.
 ## Licença
 
 MIT.
+
+
+## V4 (em construção) — forrageamento na Wikipedia
+
+A criatura ganha ambiente: acesso **somente leitura e direcionado** à
+Wikipedia em português, via API pública. O repositório guarda o genoma
+e o forrageador; o conhecimento fica na Wikipedia e o cache de leitura
+em `data/wiki/` na máquina de quem roda (fora do git), com
+`manifest.jsonl` registrando fonte, data e licença (CC BY-SA) de cada
+artigo lido. Nada de salvar o conhecimento da humanidade no repo.
+
+```powershell
+py run_forage.py --busca fotossintese --limite 5
+py run_forage.py --categoria Biologia --limite 20
+```
+
+Próximas peças da v4: tokenizer BPE, transformer definido pelo genoma
+e provas de raciocínio como parte do fitness.
