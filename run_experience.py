@@ -114,10 +114,10 @@ def main() -> None:
             continue
         # Treina só no que ela mesma acertou (replay das próprias vitórias).
         model.train()
-        optimizer = torch.optim.AdamW(model.parameters(), lr=shape.learning_rate / 3,
+        optimizer = torch.optim.AdamW(model.parameters(), lr=shape.learning_rate / 10,
                                       weight_decay=0.01)
         sequences = [tokenizer.encode(t) for t in traces]
-        for step in range(60):
+        for step in range(20):
             seq = sequences[step % len(sequences)]
             x = torch.tensor([seq[:-1]], device=device)
             y = torch.tensor([seq[1:]], device=device)
