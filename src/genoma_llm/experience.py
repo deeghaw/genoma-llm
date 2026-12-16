@@ -86,7 +86,7 @@ FEW_SHOT = (
 def extract_answer(text: str) -> str | None:
     """Primeiro número da primeira linha: a resposta direta dela.
     (Último número de um texto livre era ruído enciclopédico.)"""
-    first_line = text.split("\n")[0]
+    first_line = text.strip().split("\n")[0]
     numbers = re.findall(r"-?\d+", first_line)
     return numbers[0] if numbers else None
 
