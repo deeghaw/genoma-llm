@@ -207,6 +207,37 @@ py run_dialogue.py --preset metade --checkpoint data/checkpoint-metade.pt
   identidade, capacidades e tarefas em formato de diálogo; salva
   `data/checkpoint-dialogo.pt` e `data/diario-dialogo.json`.
 
+### 6. Primeira etapa de compreensão semântica
+
+A camada beta é um módulo simbólico pequeno e inspecionável, acoplado ao
+chat, sem alterar o Transformer nem os mecanismos de genoma, experiência
+ou evolução. Um grafo de conceitos e relações permite herança com
+exceções, aprendizado/correção episódica, memória reconstruída do
+histórico, classificação de intenção, composição de relações e abstenção
+quando não há evidência. No chat local, **Camada semântica beta** vem
+ativada por padrão; desmarque-a para comparar com a geração original.
+Perguntas fora do escopo semântico recorrem ao checkpoint carregado.
+
+O currículo opcional ensina a superfície de resposta sem atualizar o
+checkpoint de origem; a saída padrão é um checkpoint separado e com
+backup antes de sobrescrita:
+
+```powershell
+py run_semantic.py --checkpoint data/checkpoint-dialogo.pt
+py run_semantic_eval.py --pular-lm
+py run_semantic_eval.py --apenas-base --checkpoint-base data/checkpoint-dialogo.pt
+py run_semantic_eval.py --checkpoint-base data/checkpoint-dialogo.pt --checkpoint-semantico data/checkpoint-semantico.pt
+```
+
+O avaliador compara o Transformer base, o Transformer após SFT e cada um
+com o agente semântico em 83 casos reservados, além de intenções em
+paráfrases held-out. O SFT exclui turnos do benchmark, e os diálogos de
+validação são distintos dos de treino; os conceitos inventados da prova
+não aparecem no currículo. A métrica principal é acerto verificável por
+caso/categoria, não a loss. A camada é uma primeira etapa experimental:
+seu conhecimento explícito é limitado à ontologia e às relações
+ensinadas, não prova compreensão geral.
+
 ## Interface local
 
 ```powershell
@@ -258,10 +289,12 @@ src/genoma_llm/
   reasoning.py                                              # prova intocada
   curriculum.py, dialogue.py                                # aula e conversa
   experience.py                                             # tarefas STaR
+  semantic_*.py                                              # grafo, agente e benchmark beta
   dashboard.py                                              # servidor local
 ui/index.html                                               # interface local
 run_experiment.py, run_experiment_v2.py, run_local.py, run_v3.py
 run_forage.py, run_dump.py, run_curriculum.py, run_v4.py
+run_semantic.py, run_semantic_eval.py
 run_experience.py, run_dialogue.py, run_evolve.py, run_ui.py
 tests/                                                      # unittest + verificações
 data/corpus.txt                                             # único dado versionado

@@ -9,11 +9,35 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from genoma_llm.dashboard import (build_chat_prompt, build_command,
-                                  hidden_neuron_count, read_corpus_status)
+                                  hidden_neuron_count, read_corpus_status,
+                                  DashboardState)
+from genoma_llm.semantic_agent import SemanticAgent
 from run_dialogue import dialogue_text
 
 
 class DashboardCommandTests(unittest.TestCase):
+    def test_chat_can_use_semantic_layer_without_neural_generation(self):
+        state = DashboardState()
+        state.model = object()
+        state.shape = SimpleNamespace(n_layer=3)
+        state.semantic_agent = SemanticAgent(use_fallback=False)
+
+        result = state.chat({
+            "messages": [{"role": "user", "content": "O pinguim voa?"}],
+            "semantic": True,
+        })
+
+        self.assertEqual(result["route"], "semantico")
+        self.assertEqual(result["intent"], "pergunta_relacao")
+        self.assertIn("não voa", result["response"])
+        self.assertEqual(result["generated_tokens"], 0)
+
+    def test_chat_rejects_non_boolean_semantic_mode(self):
+        state = DashboardState()
+        with self.assertRaises(ValueError):
+            state.chat({"messages": [{"role": "user", "content": "Oi"}],
+                        "semantic": "true"})
+
     def test_training_resumes_the_selected_body_without_shell(self):
         command = build_command("train", {
             "preset": "metade",
@@ -184,6 +208,7 @@ class DashboardCommandTests(unittest.TestCase):
             'data-action="forage" data-mode="titulos"',
             'data-action="forage" data-mode="busca"',
             'data-action="forage" data-mode="arquivo"',
+            'id="useSemantic"',
         ):
             self.assertIn(marker, html)
 

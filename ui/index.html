@@ -212,9 +212,11 @@
     }
     .chip:hover:not(:disabled) { color: var(--mint); border-color: #456b58; }
     .chip:disabled { opacity: .45; cursor: not-allowed; }
-    .chat-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 0; }
+    .chat-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 0; }
     .chat-meta label { color: var(--muted); font-size: 11px; }
     .chat-meta select { width: auto; min-width: 175px; padding: 6px 8px; font-size: 11px; }
+    .chat-meta .semantic-toggle { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .chat-meta .semantic-toggle input { width: auto; }
     .monitor { margin-top: 16px; }
     .chart-wrap { height: 215px; position: relative; }
     canvas { width: 100%; height: 100%; }
@@ -569,6 +571,7 @@
           <div class="chat-meta">
             <label for="maxTokens">Tamanho da resposta</label>
             <select id="maxTokens"><option value="40">curta · 40 tokens</option><option value="80" selected>normal · 80 tokens</option><option value="120">longa · 120 tokens</option><option value="160">máxima · 160 tokens</option></select>
+            <label class="semantic-toggle"><input id="useSemantic" type="checkbox" checked> Camada semântica beta</label>
           </div>
           <div class="chat-actions">
             <button id="startConversationButton" class="button secondary small" type="button" disabled>Deixar a Maria iniciar</button>
@@ -862,7 +865,9 @@
       latestActivity = result.activity;
       latestLayers = result.layers;
       drawChart(latestActivity, latestLayers);
-      $("chartState").textContent = `${result.generated_tokens} tokens · ${latestLayers} camadas`;
+      $("chartState").textContent = result.route === "transformer"
+        ? `${result.generated_tokens} tokens · ${latestLayers} camadas`
+        : `${result.route || "semântico"} · ${result.confidence ?? 0}`;
     }
     function setChatBusy(busy) {
       const blocked = busy || !modelReady;
@@ -905,7 +910,8 @@
         const result = await request("/api/chat", {
           method: "POST",
           body: JSON.stringify({
-            start: true, messages: [], max_tokens: Number($("maxTokens").value), temperature: 0.8
+            start: true, messages: [], max_tokens: Number($("maxTokens").value), temperature: 0.8,
+            semantic: $("useSemantic").checked
           })
         });
         showReply(result);
@@ -932,7 +938,7 @@
       try {
         const result = await request("/api/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: conversation.slice(-8), max_tokens: Number($("maxTokens").value), temperature: 0.8 })
+          body: JSON.stringify({ messages: conversation.slice(-8), max_tokens: Number($("maxTokens").value), temperature: 0.8, semantic: $("useSemantic").checked })
         });
         showReply(result);
       } catch (error) {

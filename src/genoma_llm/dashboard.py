@@ -21,7 +21,11 @@ UI_FILE = PROJECT_ROOT / "ui" / "index.html"
 PRESETS = {"leve", "metade", "crescimento"}
 CHECKPOINTS = {
     f"checkpoint-{preset}.pt" for preset in PRESETS
-} | {"checkpoint-experiencia.pt", "checkpoint-dialogo.pt"}
+} | {
+    "checkpoint-experiencia.pt",
+    "checkpoint-dialogo.pt",
+    "checkpoint-semantico.pt",
+}
 EXPERIENCE_OUTPUT = "data/checkpoint-experiencia.pt"
 DIALOGUE_OUTPUT = "data/checkpoint-dialogo.pt"
 FORAGE_MODES = {"curadoria", "gutenberg", "titulos", "busca", "arquivo",
@@ -282,6 +286,7 @@ class DashboardState:
         self.model = None
         self.tokenizer = None
         self.shape = None
+        self.semantic_agent = None
         self.device = None
         self.loaded_checkpoint: str | None = None
         self.model_parameters = 0
@@ -302,6 +307,7 @@ class DashboardState:
         self.model = None
         self.tokenizer = None
         self.shape = None
+        self.semantic_agent = None
         self.loaded_checkpoint = None
         self.model_parameters = 0
         if self.device == "cuda":
@@ -439,6 +445,7 @@ class DashboardState:
             sys.path.insert(0, str(PROJECT_ROOT / "src"))
             sys.path.insert(0, str(PROJECT_ROOT))
             from genoma_llm.bpe import BPETokenizer
+            from genoma_llm.semantic_agent import SemanticAgent
             from genoma_llm.transformer_genome import develop
             from run_v4 import PRESETS as TRAIN_PRESETS, build_model
 
@@ -472,6 +479,7 @@ class DashboardState:
             self.model = model
             self.tokenizer = tokenizer
             self.shape = shape
+            self.semantic_agent = SemanticAgent()
             self.model_parameters = model_parameters
             self.device = device
             self.loaded_checkpoint = checkpoint
@@ -483,6 +491,9 @@ class DashboardState:
         start = payload.get("start", False)
         if not isinstance(start, bool):
             raise ValueError("start precisa ser booleano.")
+        semantic = payload.get("semantic", False)
+        if not isinstance(semantic, bool):
+            raise ValueError("semantic precisa ser booleano.")
         messages = payload.get("messages", []) if start else payload.get("messages")
         prompt = build_chat_prompt(messages, start=start)
         temperature = payload.get("temperature", 0.8)
@@ -496,45 +507,82 @@ class DashboardState:
                 raise RuntimeError("O chat fica pausado enquanto há treino em execução.")
             if self.model is None:
                 raise RuntimeError("Inicie um checkpoint antes de conversar.")
-            torch = __import__("torch")
-            prompt_ids = self.tokenizer.encode(prompt)
-            ids = prompt_ids[-max(1, self.shape.context - 1):]
-            generated = []
-            token_activity = []
-            for _ in range(max_tokens):
-                self._activity_capture = []
-                window = torch.tensor(
-                    [ids[-self.shape.context:]], device=self.device
-                )
-                with torch.no_grad():
-                    logits = self.model(window)[0, -1].float()
-                    probs = torch.softmax(logits / float(temperature), dim=-1)
-                    token = torch.multinomial(probs, 1).item()
-                ids.append(token)
-                generated.append(token)
-                token_activity.append(list(self._activity_capture))
-                text = self.tokenizer.decode(generated)
-                if "\nUsuário:" in text or "\nMaria:" in text:
-                    break
+            if semantic and not start:
+                if self.semantic_agent is None:
+                    raise RuntimeError("A camada semântica não foi inicializada.")
+                fallback_metrics: dict = {}
 
-            response = self.tokenizer.decode(generated)
-            for marker in ("\nUsuário:", "\nMaria:"):
-                if marker in response:
-                    response = response.split(marker)[0]
-            response = response.strip()
-            layers = self.shape.n_layer
-            if token_activity:
-                activity = torch.stack([
-                    torch.stack(sample[:layers]) for sample in token_activity
-                ]).detach().cpu().tolist()
-            else:
-                activity = []
-            return {
-                "response": response,
-                "activity": activity,
-                "layers": layers,
-                "generated_tokens": len(generated),
-            }
+                def fallback(prompt_text: str) -> str:
+                    fallback_metrics.update(self._generate_response(
+                        prompt_text, max_tokens, float(temperature),
+                    ))
+                    return fallback_metrics["response"]
+
+                self.semantic_agent.fallback_lm = fallback
+                user_text = messages[-1]["content"].strip()
+                reply = self.semantic_agent.chat(
+                    user_text, history=messages, use_fallback=True,
+                )
+                metrics = fallback_metrics if reply.used_fallback else {}
+                return {
+                    "response": reply.text,
+                    "activity": metrics.get("activity", []),
+                    "layers": self.shape.n_layer,
+                    "generated_tokens": metrics.get("generated_tokens", 0),
+                    "route": reply.route,
+                    "intent": reply.intent,
+                    "confidence": reply.confidence,
+                    "evidence": reply.evidence,
+                }
+
+            metrics = self._generate_response(
+                prompt, max_tokens, float(temperature),
+            )
+            metrics["route"] = "transformer"
+            return metrics
+
+    def _generate_response(self, prompt: str, max_tokens: int,
+                           temperature: float) -> dict:
+        """Gera texto pelo transformer e captura a atividade para o dashboard."""
+        torch = __import__("torch")
+        prompt_ids = self.tokenizer.encode(prompt)
+        ids = prompt_ids[-max(1, self.shape.context - 1):]
+        generated = []
+        token_activity = []
+        for _ in range(max_tokens):
+            self._activity_capture = []
+            window = torch.tensor(
+                [ids[-self.shape.context:]], device=self.device
+            )
+            with torch.no_grad():
+                logits = self.model(window)[0, -1].float()
+                probs = torch.softmax(logits / temperature, dim=-1)
+                token = torch.multinomial(probs, 1).item()
+            ids.append(token)
+            generated.append(token)
+            token_activity.append(list(self._activity_capture))
+            text = self.tokenizer.decode(generated)
+            if "\nUsuário:" in text or "\nMaria:" in text:
+                break
+
+        response = self.tokenizer.decode(generated)
+        for marker in ("\nUsuário:", "\nMaria:"):
+            if marker in response:
+                response = response.split(marker)[0]
+        response = response.strip()
+        layers = self.shape.n_layer
+        if token_activity:
+            activity = torch.stack([
+                torch.stack(sample[:layers]) for sample in token_activity
+            ]).detach().cpu().tolist()
+        else:
+            activity = []
+        return {
+            "response": response,
+            "activity": activity,
+            "layers": layers,
+            "generated_tokens": len(generated),
+        }
 
 
 STATE = DashboardState()
