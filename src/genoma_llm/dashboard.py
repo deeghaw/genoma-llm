@@ -15,6 +15,9 @@ import threading
 import traceback
 from urllib.parse import parse_qs, urlsplit
 
+from genoma_llm.skill_router import SkillRouter
+from genoma_llm.skills import SkillCatalog, build_default_catalog
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 UI_FILE = PROJECT_ROOT / "ui" / "index.html"
@@ -277,7 +280,7 @@ def read_corpus_status(manifest_path: Path) -> dict:
 
 
 class DashboardState:
-    def __init__(self) -> None:
+    def __init__(self, skill_catalog: SkillCatalog | None = None) -> None:
         self.lock = threading.RLock()
         self.events = deque(maxlen=2000)
         self.next_event_id = 0
@@ -293,6 +296,11 @@ class DashboardState:
         self.activity_hooks = []
         self._corpus_stamp: tuple[int, int] | None = None
         self._corpus_cache: dict | None = None
+        self.skill_catalog = skill_catalog or build_default_catalog(
+            metrics_path=PROJECT_ROOT / "data" / "skills" / "metrics.json",
+            corpus_dir=PROJECT_ROOT / "data" / "wiki",
+        )
+        self.skill_router = SkillRouter(self.skill_catalog)
 
     def _event(self, kind: str, text: str) -> None:
         self.next_event_id += 1
@@ -427,8 +435,30 @@ class DashboardState:
                 "checkpoints": checkpoints,
                 "corpus": self._corpus(),
                 "model": loaded,
+                "skills": self.skill_catalog.list_skills(),
                 "log_cursor": self.next_event_id,
             }
+
+    def test_skill(self, payload: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("A tarefa da habilidade precisa ser um objeto JSON.")
+        skill_id = payload.get("skill_id")
+        if not isinstance(skill_id, str):
+            raise ValueError("skill_id precisa ser texto.")
+        task = payload.get("input")
+        if not isinstance(task, str) or not task.strip() or len(task) > 1000:
+            raise ValueError("input precisa conter de 1 a 1.000 caracteres.")
+        task = task.strip()
+        result = self.skill_catalog.execute(skill_id, task)
+        return {
+            "skill_id": skill_id,
+            "response": result.text,
+            "evidence": result.evidence,
+            "success": result.success,
+            "confidence": result.confidence,
+            "metadata": result.metadata,
+            "skills": self.skill_catalog.list_skills(),
+        }
 
     def load_model(self, checkpoint: str) -> dict:
         if not isinstance(checkpoint, str) or checkpoint not in CHECKPOINTS:
@@ -510,6 +540,26 @@ class DashboardState:
             if semantic and not start:
                 if self.semantic_agent is None:
                     raise RuntimeError("A camada semântica não foi inicializada.")
+                user_text = messages[-1]["content"].strip()
+                if self.skill_router.math_candidate(user_text):
+                    try:
+                        result = self.skill_router.run_math(user_text)
+                    except ValueError:
+                        result = None
+                    if result is not None:
+                        intent = self.skill_router.classifier.classify(
+                            user_text).intent
+                        return {
+                            "response": result.text,
+                            "activity": [],
+                            "layers": self.shape.n_layer,
+                            "generated_tokens": 0,
+                            "route": "habilidade:matematica",
+                            "intent": intent,
+                            "confidence": result.confidence,
+                            "evidence": result.evidence,
+                            "reason": "intenção matemática reconhecida; execução determinística",
+                        }
                 fallback_metrics: dict = {}
 
                 def fallback(prompt_text: str) -> str:
@@ -519,10 +569,32 @@ class DashboardState:
                     return fallback_metrics["response"]
 
                 self.semantic_agent.fallback_lm = fallback
-                user_text = messages[-1]["content"].strip()
                 reply = self.semantic_agent.chat(
-                    user_text, history=messages, use_fallback=True,
+                    user_text, history=messages, use_fallback=False,
                 )
+                if (reply.route == "abstencao" and reply.intent in {
+                    "pergunta_definicao", "pergunta_relacao",
+                    "pergunta_composicao", "pergunta_geral", "pedido",
+                }):
+                    research = self.skill_router.run_research(user_text)
+                    if research.success:
+                        return {
+                            "response": research.text,
+                            "activity": [],
+                            "layers": self.shape.n_layer,
+                            "generated_tokens": 0,
+                            "route": "habilidade:pesquisa",
+                            "intent": reply.intent,
+                            "confidence": research.confidence,
+                            "evidence": research.evidence,
+                            "reason": "memória semântica sem evidência; pesquisa local no acervo",
+                        }
+                if reply.route == "abstencao":
+                    fallback(prompt)
+                    reply.text = fallback_metrics["response"]
+                    reply.route = "fallback_lm"
+                    reply.used_fallback = True
+                    reply.evidence = ["gerado pelo transformer (fallback LM)"]
                 metrics = fallback_metrics if reply.used_fallback else {}
                 return {
                     "response": reply.text,
@@ -533,6 +605,10 @@ class DashboardState:
                     "intent": reply.intent,
                     "confidence": reply.confidence,
                     "evidence": reply.evidence,
+                    "reason": (
+                        "memória semântica" if reply.route != "fallback_lm"
+                        else "memória e acervo sem correspondência; fallback do transformer"
+                    ),
                 }
 
             metrics = self._generate_response(
@@ -663,6 +739,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json(200, {"model": STATE.load_model(checkpoint)})
             elif route == "/api/chat":
                 self._json(200, STATE.chat(payload))
+            elif route == "/api/skills/test":
+                self._json(200, STATE.test_skill(payload))
             elif route == "/api/stop":
                 self._json(200, {"job": STATE.stop_job()})
             else:

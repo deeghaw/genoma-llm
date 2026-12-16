@@ -238,6 +238,55 @@ caso/categoria, não a loss. A camada é uma primeira etapa experimental:
 seu conhecimento explícito é limitado à ontologia e às relações
 ensinadas, não prova compreensão geral.
 
+### Habilidades locais (primeira versão)
+
+As habilidades ficam em `src/genoma_llm/skills/`, independentes do
+Transformer e chamadas pelo roteador cognitivo. O chat tenta primeiro a
+memória semântica; operações matemáticas reconhecidas vão para a
+habilidade determinística de matemática, e perguntas factuais sem
+evidência semântica consultam o acervo local. Sem resultado local, a
+Maria recorre ao Transformer já carregado. Cada resposta informa sua rota
+e, quando aplicável, os passos ou fontes usados.
+
+- **Matemática**: aritmética com parênteses, porcentagem e equações
+  lineares simples; a avaliação de expressões usa uma lista permitida de
+  operações, nunca `eval` nem execução de código do usuário.
+- **Pesquisa**: busca no manifest e nos arquivos de `data/wiki/`, com
+  trechos e citação de título, fonte, URL e licença disponíveis.
+- **Programação e organização**: aparecem como em desenvolvimento; ainda
+  não são anunciadas como executáveis.
+- **Métricas**: execuções, resultados e histórico ficam em
+  `data/skills/metrics.json` (local e ignorado pelo Git). A taxa observada
+  mede execuções bem-sucedidas (para pesquisa, recuperação com fonte), não
+  correção factual em avaliação independente. Com menos de 10 execuções o
+  nível fica “em desenvolvimento”; 10 execuções e 85% de sucesso geram
+  somente uma estimativa de domínio, não uma prova de generalização.
+
+Na interface local, a área **Habilidades locais** permite executar
+matemática e pesquisa sem iniciar o modelo e consultar o histórico. O
+chat também as aciona automaticamente com a camada semântica ligada. Para
+adicionar uma habilidade executável:
+
+1. Implemente `Skill.run(text) -> SkillResult` em um módulo de
+   `src/genoma_llm/skills/`.
+2. Descreva o identificador, capacidades, requisitos e exemplos em um
+   `SkillSpec`, e registre a implementação em `build_default_catalog()`.
+3. Valide entrada e saída, forneça evidências verificáveis e acrescente
+   testes focados em `tests/`.
+4. Adicione a regra de roteamento somente se a intenção e as condições de
+   uso estiverem bem definidas; o teste manual pela interface não depende
+   de alterar o Transformer.
+
+Esta versão usa somente execução e recuperação locais. A aquisição
+automática de habilidades com professor Google ainda não está habilitada;
+não há envio de tarefas ou dados locais a serviços externos. As métricas
+das habilidades também não são convertidas em fitness genético: como
+essas duas habilidades são código determinístico independente do genoma,
+isso não mediria uma melhoria neural. A evolução existente continua
+comparando loss de validação com uma prova de raciocínio de questões
+geradas com sementes novas; os registros de uso das habilidades são
+mantidos separados do treino.
+
 ## Interface local
 
 ```powershell
@@ -290,6 +339,7 @@ src/genoma_llm/
   curriculum.py, dialogue.py                                # aula e conversa
   experience.py                                             # tarefas STaR
   semantic_*.py                                              # grafo, agente e benchmark beta
+  skill_router.py, skills/                                    # habilidades e roteamento local
   dashboard.py                                              # servidor local
 ui/index.html                                               # interface local
 run_experiment.py, run_experiment_v2.py, run_local.py, run_v3.py

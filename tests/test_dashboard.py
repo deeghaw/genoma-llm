@@ -209,6 +209,9 @@ class DashboardCommandTests(unittest.TestCase):
             'data-action="forage" data-mode="busca"',
             'data-action="forage" data-mode="arquivo"',
             'id="useSemantic"',
+            'id="skillList"',
+            'id="skillTestForm"',
+            'id="skillChoice"',
         ):
             self.assertIn(marker, html)
 

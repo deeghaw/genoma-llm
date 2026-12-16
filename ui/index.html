@@ -217,6 +217,17 @@
     .chat-meta select { width: auto; min-width: 175px; padding: 6px 8px; font-size: 11px; }
     .chat-meta .semantic-toggle { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
     .chat-meta .semantic-toggle input { width: auto; }
+    .skill-list { display: grid; gap: 9px; }
+    .skill-card { border: 1px solid #27353a; border-radius: 10px; background: #10181b; padding: 11px 12px; }
+    .skill-card-head { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
+    .skill-card p, .skill-history { color: var(--muted); font-size: 11px; margin-top: 5px; }
+    .skill-metrics { color: #b7c7c2; font-size: 11px; margin-top: 7px; }
+    .skill-history summary { cursor: pointer; }
+    .skill-history ol { padding-left: 18px; }
+    .skill-history li { margin-top: 4px; overflow-wrap: anywhere; }
+    .skill-test { display: grid; gap: 9px; margin-top: 14px; }
+    .skill-result { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 12px; color: #c8d8d1; font-size: 12px; }
+    .skill-result:empty { display: none; }
     .monitor { margin-top: 16px; }
     .chart-wrap { height: 215px; position: relative; }
     canvas { width: 100%; height: 100%; }
@@ -563,6 +574,29 @@
           </div>
         </article>
 
+        <article class="panel">
+          <div class="panel-head">
+            <div><h2>Habilidades locais</h2><p class="panel-description">Execução determinística independente do Transformer; o desempenho é registrado localmente.</p></div>
+            <span class="tag ready">skills</span>
+          </div>
+          <div id="skillList" class="skill-list" aria-live="polite"></div>
+          <form id="skillTestForm" class="skill-test">
+            <div class="control">
+              <label for="skillChoice">Testar habilidade</label>
+              <select id="skillChoice">
+                <option value="matematica">Matemática</option>
+                <option value="pesquisa">Conhecimento e pesquisa</option>
+              </select>
+            </div>
+            <div class="control">
+              <label for="skillInput">Tarefa</label>
+              <textarea id="skillInput" maxlength="1000" rows="2" placeholder="Ex.: Quanto é 15% de 200?" required></textarea>
+            </div>
+            <button id="skillTestButton" class="button secondary" type="submit">Executar teste</button>
+          </form>
+          <div id="skillResult" class="skill-result" role="status" aria-live="polite"></div>
+        </article>
+
         <article class="panel chat-panel">
           <div class="panel-head">
             <div><h2>Conversa com Maria</h2><p class="panel-description">Chat local no formato Usuário/Maria; ela também pode iniciar o assunto.</p></div>
@@ -601,6 +635,7 @@
     let latestActivity = [];
     let latestLayers = 0;
     let sending = false;
+    let lastSkillSignature = "";
 
     function showError(message) {
       const box = $("errorBanner");
@@ -707,6 +742,7 @@
       checkpointsToSelect(status.checkpoints);
       renderCorpus(status.corpus);
       $("checkpointCount").textContent = numberFormat.format(status.checkpoints.length);
+      renderSkills(status.skills || []);
       const hasCheckpoint = status.checkpoints.length > 0;
       const model = status.model;
       modelReady = Boolean(model);
@@ -868,6 +904,50 @@
       $("chartState").textContent = result.route === "transformer"
         ? `${result.generated_tokens} tokens · ${latestLayers} camadas`
         : `${result.route || "semântico"} · ${result.confidence ?? 0}`;
+      $("chartState").title = result.reason || "";
+    }
+    function renderSkills(skills) {
+      const signature = JSON.stringify(skills);
+      if (signature === lastSkillSignature) return;
+      lastSkillSignature = signature;
+      const box = $("skillList");
+      box.replaceChildren();
+      for (const skill of skills) {
+        const card = document.createElement("section");
+        card.className = "skill-card";
+        const head = document.createElement("div");
+        head.className = "skill-card-head";
+        const name = document.createElement("h3");
+        name.textContent = skill.name;
+        const status = document.createElement("span");
+        status.className = `tag ${skill.status === "disponivel" ? "ready" : ""}`;
+        status.textContent = skill.mastery;
+        head.append(name, status);
+        const description = document.createElement("p");
+        description.textContent = skill.description;
+        const metrics = document.createElement("div");
+        metrics.className = "skill-metrics";
+        const accuracy = skill.success_rate == null
+          ? "sem taxa calculada"
+          : `${(skill.success_rate * 100).toFixed(1)}% de execuções bem-sucedidas`;
+        metrics.textContent = `${numberFormat.format(skill.tests)} execuções · ${accuracy}`;
+        card.append(head, description, metrics);
+        if (skill.history && skill.history.length) {
+          const details = document.createElement("details");
+          details.className = "skill-history";
+          const summary = document.createElement("summary");
+          summary.textContent = `Histórico recente (${skill.history.length})`;
+          const list = document.createElement("ol");
+          for (const entry of [...skill.history].reverse()) {
+            const row = document.createElement("li");
+            row.textContent = `${entry.success ? "Acerto" : "Sem resultado"} · ${entry.input}`;
+            list.append(row);
+          }
+          details.append(summary, list);
+          card.append(details);
+        }
+        box.append(card);
+      }
     }
     function setChatBusy(busy) {
       const blocked = busy || !modelReady;
@@ -955,6 +1035,29 @@
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
         $("chatForm").requestSubmit();
+      }
+    });
+    $("skillTestForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clearError();
+      const button = $("skillTestButton");
+      button.disabled = true;
+      $("skillResult").textContent = "Executando...";
+      try {
+        const result = await request("/api/skills/test", {
+          method: "POST",
+          body: JSON.stringify({
+            skill_id: $("skillChoice").value,
+            input: $("skillInput").value.trim()
+          })
+        });
+        $("skillResult").textContent = result.response;
+        renderSkills(result.skills);
+      } catch (error) {
+        $("skillResult").textContent = "";
+        showError(error.message);
+      } finally {
+        button.disabled = false;
       }
     });
     function drawChart(activity, layers) {
