@@ -44,3 +44,15 @@ def test_tokenizer_retrain_rule():
     assert should_retrain_tokenizer(200_000, 300_001)
     assert not should_retrain_tokenizer(None, 184_019)
     assert should_retrain_tokenizer(None, 400_000)
+
+
+def test_p_chute_e_parada_antecipada():
+    from genoma_llm.reasoning import should_early_stop
+    questions = make_questions(seed=7, per_kind=20)
+    correct = {(q.prompt, q.correct) for q in questions}
+    oracle = score_questions(
+        questions, lambda p, c: 0.0 if (p, c) in correct else -1.0)
+    assert oracle["p_chute"] < 1e-20  # 80/80 não é chute
+    assert should_early_stop(step=1700, best_step=1200, patience_steps=500)
+    assert not should_early_stop(step=1500, best_step=1200, patience_steps=500)
+    assert not should_early_stop(step=500, best_step=0, patience_steps=500)

@@ -10,6 +10,7 @@ acervo mede leitura; isto aqui mede raciocínio.
 """
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass
 from typing import Callable
@@ -79,12 +80,25 @@ def score_questions(
         by_kind.setdefault(question.kind, []).append(hit)
     total = sum(len(v) for v in by_kind.values())
     hits = sum(sum(v) for v in by_kind.values())
+    # Probabilidade de um chute puro (50%) acertar pelo menos isto:
+    # 46/80 dá p≈0,11 — sinal, não prova. A prova precisa ser maior
+    # para a nota virar conclusão.
+    p_chute = (sum(math.comb(total, k) for k in range(hits, total + 1))
+               / 2 ** total) if total else 1.0
     return {
         "acertos": hits,
         "total": total,
         "nota": hits / total if total else 0.0,
+        "p_chute": p_chute,
         "por_tipo": {kind: sum(v) / len(v) for kind, v in sorted(by_kind.items())},
     }
+
+
+def should_early_stop(step: int, best_step: int, patience_steps: int) -> bool:
+    """Parada antecipada: a Maria sobreajustou depois do passo 1.200
+    e gastou 1.800 passos decorando. Se a validação não melhora há
+    `patience_steps`, para e guarda o melhor estado."""
+    return best_step > 0 and step - best_step >= patience_steps
 
 
 def should_retrain_tokenizer(trained_chars: int | None, corpus_chars: int) -> bool:

@@ -42,3 +42,14 @@ def test_mutate_stays_in_range():
     for _ in range(50):
         genome = mutate(genome, rng, scale=0.5)
         assert all(0.0 <= v <= 1.0 for v in genome.values())
+
+
+def test_token_id_map_preserva_tokens_iguais():
+    from genoma_llm.bpe import token_id_map
+    old = BPETokenizer.train("biologia dna evolucao " * 100, vocab_size=400)
+    new = BPETokenizer.train("biologia dna quimica fisica " * 100, vocab_size=400)
+    mapping = token_id_map(old, new)
+    # Todos os 256 bytes sempre transplantam; merges comuns também.
+    assert len(mapping) >= 256
+    for new_id, old_id in mapping.items():
+        assert new.token_bytes(new_id) == old.token_bytes(old_id)
