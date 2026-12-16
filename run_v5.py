@@ -30,8 +30,8 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 from genoma_llm.bpe import BPETokenizer
 from genoma_llm.corpus_cache import tokenize_corpus
 from genoma_llm.genome_v5 import GenomeV5
-from genoma_llm.organism import (batch_for_context, develop_v5,
-                                 estimate_training_bytes)
+from genoma_llm.organism import (OrganismSpec, batch_for_context,
+                                 develop_v5, estimate_training_bytes)
 from genoma_llm.organism_torch import OrganismV5
 from genoma_llm.reasoning import make_questions, score_questions, \
     should_early_stop, should_retrain_tokenizer
@@ -144,6 +144,17 @@ def main() -> None:
         vram = 0.0
     print(f"backend: {device}" + (f" ({vram:.1f} GiB VRAM)" if vram else ""))
 
+    ckpt_path = Path(args.checkpoint)
+    out_path = Path(args.out) if args.out else ckpt_path
+    # --resume com checkpoint que guarda 'spec' (ex.: organismo
+    # crescido por run_grow.py): o corpo é o do checkpoint, não o que
+    # o genoma desenvolveria hoje.
+    if args.resume and ckpt_path.exists() and not args.novo:
+        peek = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+        if peek.get("spec") and peek["spec"] != spec.to_dict():
+            spec = OrganismSpec.from_dict(peek["spec"])
+            print(f"corpo retomado do checkpoint: {spec.describe()}")
+
     est = estimate_training_bytes(spec, args.token_budget)
     est_total_gib = est["total"] / 2**30
     print(f"estimativa/step: pesos {est['pesos']/2**30:.2f} GiB | "
@@ -165,19 +176,20 @@ def main() -> None:
           f"(spec previa {spec.params_total:,}; "
           f"ativos/token {spec.params_active:,})")
 
-    ckpt_path = Path(args.checkpoint)
-    out_path = Path(args.out) if args.out else ckpt_path
     steps_done = 0
     optimizer = build_optimizer(model, spec)
     if args.resume and ckpt_path.exists() and not args.novo:
         saved = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-        if saved.get("genome_id") == genome.genome_id() and \
-                saved.get("vocab_size") == tokenizer.vocab_size:
+        same_body = (saved.get("spec") == spec.to_dict()
+                     or saved.get("genome_id") == genome.genome_id())
+        if same_body and saved.get("vocab_size") == tokenizer.vocab_size:
             model.load_state_dict(saved["model"])
-            optimizer.load_state_dict(saved["optimizer"])
+            if "optimizer" in saved:
+                optimizer.load_state_dict(saved["optimizer"])
             steps_done = saved.get("steps_done", 0)
-            print(f"retomada: {steps_done} passos já estudados, "
-                  "otimizador incluído")
+            print(f"retomada: {steps_done} passos já estudados"
+                  + (", otimizador incluído" if "optimizer" in saved
+                     else ", otimizador novo (corpo cresceu)"))
         else:
             print("checkpoint de outro genoma/vocab; começando do zero")
     elif ckpt_path.exists() and not args.novo:

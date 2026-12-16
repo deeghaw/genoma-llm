@@ -33,6 +33,19 @@ Genoma pequeno, organismo grande.
 O mesmo genoma, com mais memória, vira uma rede maior — igual ao mesmo
 DNA gerando um organismo maior quando há recurso.
 
+## GENOMA V5 — genética reguladora e organismos modulares
+
+A V5 introduz uma genética de 13 genes (estrutura + experts MoE +
+regulação + plasticidade), organismos com parâmetros **totais vs.
+ativos** honestamente contados, crescimento com herança de pesos,
+treino com BF16/acumulação/retomada e evolução com niching e
+linhagem. Ver [V5.md](V5.md).
+
+```bash
+py run_evolve_v5.py --populacao 4 --geracoes 2 --passos 40 --budget-mib 8
+py run_v5.py --genome data/genome-v5.json --budget-mib 64 --steps 500
+```
+
 ## Estado atual (V4 — Maria)
 
 A criatura ganhou nome: **Maria**. O foco agora é desenvolver, treinar e

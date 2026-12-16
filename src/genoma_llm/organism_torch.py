@@ -139,20 +139,20 @@ class OrganismV5(nn.Module):
 
     def _apply_init(self, spec: OrganismSpec, seed: int) -> None:
         with torch.no_grad():
-            for module in self.modules():
-                if isinstance(module, (nn.Linear, nn.Embedding)):
-                    module.weight.mul_(spec.init_scale)
-                    if isinstance(module, nn.Linear) and module.bias is not None:
-                        module.bias.mul_(spec.init_scale)
+            # ndim>=2 exclui vieses e pesos de LayerNorm (1-D): só
+            # matrizes de conexão recebem a escala do genoma —
+            # inclusive os tensores (E,d,ffn) dos experts MoE.
+            for p in self.parameters():
+                if p.ndim >= 2:
+                    p.mul_(spec.init_scale)
             if spec.pattern_init:
                 # Ruído determinístico por peso, com semente derivada do
                 # genoma: 'pattern' muda o corpo sem mudar a forma.
                 gen = torch.Generator().manual_seed(spec.pattern_salt * 7919 + 13)
-                for module in self.modules():
-                    if isinstance(module, (nn.Linear, nn.Embedding)):
-                        w = module.weight
-                        noise = torch.randn(w.shape, generator=gen) * 0.05
-                        w.add_(noise.to(w.device))
+                for p in self.parameters():
+                    if p.ndim >= 2:
+                        noise = torch.randn(p.shape, generator=gen) * 0.05
+                        p.add_(noise.to(p.device))
 
     def forward(self, idx: torch.Tensor, return_aux: bool = False):
         pos = torch.arange(idx.size(1), device=idx.device)

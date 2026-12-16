@@ -81,6 +81,13 @@ class OrganismSpec:
             "params_active": self.params_active,
         }
 
+    @classmethod
+    def from_dict(cls, data: dict) -> "OrganismSpec":
+        fields = {k: v for k, v in data.items()
+                  if k in cls.__dataclass_fields__}
+        fields["moe_mask"] = tuple(fields["moe_mask"])
+        return cls(**fields)
+
 
 # -- contagem de parâmetros ----------------------------------------------
 
