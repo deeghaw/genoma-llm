@@ -50,6 +50,17 @@ def test_develop_respects_budget_and_is_deterministic():
     assert len(spec_a.moe_mask) == spec_a.n_layer
 
 
+def test_oversized_genome_shrinks_to_fit():
+    # Genoma com todos os genes no máximo pede um corpo gigante;
+    # o desenvolvimento deve encolher contexto/profundidade até
+    # caber no orçamento em vez de estourar ou morrer.
+    genome = GenomeV5(tuple([0.99] * len(GENE_NAMES)))
+    spec = develop_v5(genome, 2 * 1024 * 1024, VOCAB)
+    assert spec.params_total * 4 <= 2 * 1024 * 1024
+    assert spec.n_layer <= genome.n_layer
+    assert spec.context <= genome.context
+
+
 def test_different_genomes_different_organisms():
     rng = random.Random(3)
     specs = {_spec(GenomeV5.random(rng)).describe() for _ in range(12)}

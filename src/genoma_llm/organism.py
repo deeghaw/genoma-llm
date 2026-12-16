@@ -147,17 +147,20 @@ def develop_v5(genome: GenomeV5, budget_bytes: int,
     def fits(d: int) -> bool:
         return counts(d)[0] <= budget_params
 
+    # Genética pode pedir um corpo grande demais para o orçamento
+    # (ex.: 24 blocos MoE16 em orçamento de 2M parâmetros). Em vez de
+    # estourar o orçamento ou morrer, o desenvolvimento encolhe a
+    # janela e depois a profundidade até o fenótipo mínimo caber —
+    # a seleção aprende que genes extremos têm custo.
+    while not fits(32) and context > 128:
+        context //= 2
+    while not fits(32) and n_layer > 2:
+        n_layer -= 1
+        moe_mask = moe_mask[:n_layer]
     if not fits(32):
-        # Nem o mínimo cabe: reduz contexto para viabilizar o corpo.
-        # (contexto grande demais para o orçamento é erro de configuração)
-        for ctx_pow in range(4, 0, -1):
-            context = 128 * (2 ** ctx_pow)
-            if fits(32):
-                break
-        else:
-            raise ValueError(
-                f"orçamento de {budget_params:,} parâmetros é pequeno "
-                "demais para esta genética (nem d_model=32 cabe)")
+        raise ValueError(
+            f"orçamento de {budget_params:,} parâmetros é pequeno "
+            "demais para esta genética (nem d_model=32, L=2 cabe)")
 
     lo, hi = 32, 4096
     while lo < hi:
