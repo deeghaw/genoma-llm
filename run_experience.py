@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from genoma_llm.bpe import BPETokenizer
 from genoma_llm.experience import adapt_difficulty, make_task, verify
+from genoma_llm.reasoning import make_questions, score_questions
 from genoma_llm.transformer_genome import build_model, develop
 
 
@@ -46,6 +47,29 @@ def main() -> None:
     model.load_state_dict(saved["model"])
     print(f"Maria carregada: {shape.describe()} | backend {device}")
 
+    def probe(label):
+        model.eval()
+        def logprob(prompt_text, continuation):
+            prompt_ids = tokenizer.encode(prompt_text)
+            cont_ids = tokenizer.encode(continuation)
+            ids = (prompt_ids + cont_ids)[-shape.context:]
+            with torch.no_grad():
+                logits = model(torch.tensor([ids], device=device))[0]
+            logp = torch.nn.functional.log_softmax(logits.float(), dim=-1)
+            start = len(ids) - len(cont_ids)
+            total = sum(logp[start - 1 + i, token].item()
+                        for i, token in enumerate(cont_ids))
+            return total / max(1, len(cont_ids))
+        seed = random.Random().randint(0, 10**9)
+        result = score_questions(make_questions(seed=seed, per_kind=40), logprob)
+        print(f"prova {label}: {result['acertos']}/{result['total']} "
+              f"({result['nota']:.0%}, p_chute={result['p_chute']:.3f}, "
+              f"semente {seed})")
+        for kind, note in result["por_tipo"].items():
+            print(f"  {kind}: {note:.0%}")
+        return result
+
+    probe("antes da experiência")
     rng = random.Random(args.seed)
     difficulty = 1
     diary = []
@@ -101,6 +125,7 @@ def main() -> None:
         print(f"  treinou em {len(traces)} resoluções próprias "
               f"(loss final {loss.item():.3f})")
 
+    probe("depois da experiência")
     out = Path("data/checkpoint-experiencia.pt")
     torch.save({"model": model.state_dict(), "genome": genome,
                 "vocab_size": tokenizer.vocab_size,
