@@ -9,6 +9,7 @@ O corpus vem de data/wiki/ (cache local, fora do git). O tokenizer BPE
 é treinado no próprio acervo e salvo em data/tokenizer.json.
 """
 import argparse
+import json
 import math
 import random
 import sys
@@ -18,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from genoma_llm.bpe import BPETokenizer
+from genoma_llm.reasoning import make_questions, score_questions, should_retrain_tokenizer
 from genoma_llm.transformer_genome import develop, random_genome
 from genoma_llm.wiki_forager import WikiForager
 
@@ -79,6 +81,10 @@ def main() -> None:
     parser.add_argument("--preset", choices=PRESETS, default="leve")
     parser.add_argument("--cache", default="data/wiki")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--novo", action="store_true",
+                        help="começa do zero, ignorando o checkpoint salvo")
+    parser.add_argument("--sem-prova", action="store_true",
+                        help="pula a prova de raciocínio no fim")
     args = parser.parse_args()
     cfg = PRESETS[args.preset]
 
@@ -92,14 +98,23 @@ def main() -> None:
     print(f"acervo: {forager.read_count} artigos, {len(text)} caracteres")
 
     tok_path = Path(f"data/tokenizer-{cfg['vocab']}.json")
-    if tok_path.exists():
+    meta_path = Path(f"data/tokenizer-{cfg['vocab']}.meta.json")
+    trained_chars = None
+    if meta_path.exists():
+        trained_chars = json.loads(meta_path.read_text()).get("corpus_chars")
+    if tok_path.exists() and not should_retrain_tokenizer(trained_chars, len(text)):
         tokenizer = BPETokenizer.load(tok_path)
         print(f"tokenizer carregado: vocab {tokenizer.vocab_size}")
     else:
+        if tok_path.exists():
+            print("acervo cresceu: retreinando o tokenizer "
+                  "(checkpoint antigo não vale mais, os ids mudam)")
         print("treinando tokenizer BPE no acervo...")
         tokenizer = BPETokenizer.train(text, vocab_size=cfg["vocab"])
         tok_path.parent.mkdir(parents=True, exist_ok=True)
         tokenizer.save(tok_path)
+        meta_path.write_text(json.dumps({"corpus_chars": len(text)}))
+        trained_chars = len(text)
         print(f"tokenizer pronto: vocab {tokenizer.vocab_size}")
 
     ids = tokenizer.encode(text)
@@ -126,6 +141,24 @@ def main() -> None:
     val_ids = torch.tensor(ids[split:], dtype=torch.long)
     model = build_model(shape, tokenizer.vocab_size).to(device)
     print(f"parametros reais: {sum(p.numel() for p in model.parameters()):,}")
+    # Memória: a criatura não recomeça do zero a cada rodada. O
+    # checkpoint (fora do git, em data/) guarda pesos, genoma e
+    # quantos passos ela já estudou; só retoma se forma e tokenizer
+    # forem os mesmos, senão avisa e começa limpa.
+    ckpt_path = Path(f"data/checkpoint-{args.preset}.pt")
+    steps_done = 0
+    if ckpt_path.exists() and not args.novo:
+        saved = torch.load(ckpt_path, map_location=device, weights_only=False)
+        if (saved.get("genome") == genome
+                and saved.get("vocab_size") == tokenizer.vocab_size
+                and saved.get("tokenizer_chars") == trained_chars):
+            model.load_state_dict(saved["model"])
+            steps_done = saved.get("steps_done", 0)
+            print(f"memória retomada: ela já estudou {steps_done} passos "
+                  f"antes; continua daí")
+        else:
+            print("checkpoint de outra forma/tokenizer ignorado; "
+                  "começando do zero (use --novo para nem olhar)")
     optimizer = torch.optim.AdamW(model.parameters(), lr=shape.learning_rate,
                                   weight_decay=0.01)
     gen = torch.Generator().manual_seed(args.seed)
@@ -167,6 +200,34 @@ def main() -> None:
         if step % max(1, cfg["steps"] // 10) == 0:
             print(f"  passo {step}/{cfg['steps']} loss treino {loss.item():.3f} "
                   f"validacao {evaluate():.3f} ({time.time() - started:.0f}s)")
+
+    steps_done += cfg["steps"]
+    ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save({"model": model.state_dict(), "genome": genome,
+                "vocab_size": tokenizer.vocab_size,
+                "tokenizer_chars": trained_chars,
+                "steps_done": steps_done}, ckpt_path)
+    print(f"memória salva em {ckpt_path} ({steps_done} passos acumulados)")
+
+    if not args.sem_prova:
+        def logprob(prompt_text, continuation):
+            prompt_ids = tokenizer.encode(prompt_text)
+            cont_ids = tokenizer.encode(continuation)
+            ids = (prompt_ids + cont_ids)[-shape.context:]
+            with torch.no_grad():
+                logits = model(torch.tensor([ids], device=device))[0]
+            logp = torch.nn.functional.log_softmax(logits.float(), dim=-1)
+            start = len(ids) - len(cont_ids)
+            total = sum(logp[start - 1 + i, token].item()
+                        for i, token in enumerate(cont_ids))
+            return total / max(1, len(cont_ids))
+
+        model.eval()
+        result = score_questions(make_questions(), logprob)
+        print(f"\nprova de raciocínio: {result['acertos']}/{result['total']} "
+              f"({result['nota']:.0%}; chute entre 2 = 50%)")
+        for kind, note in result["por_tipo"].items():
+            print(f"  {kind}: {note:.0%}")
 
     model.eval()
     prompt = "A biologia é"
