@@ -9,10 +9,12 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import threading
 import traceback
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 from genoma_llm.classroom import (
@@ -38,6 +40,8 @@ CHECKPOINTS = {
 }
 EXPERIENCE_OUTPUT = "data/checkpoint-experiencia.pt"
 DIALOGUE_OUTPUT = "data/checkpoint-dialogo.pt"
+V5_CHECKPOINT_RE = re.compile(r"^checkpoint-v5[\w.-]*\.pt$")
+GENOME_V5_RE = re.compile(r"^genome-v5[\w.-]*\.json$")
 FORAGE_MODES = {"curadoria", "gutenberg", "titulos", "busca", "arquivo",
                 "dump"}
 WIKIMEDIA_PROJECTS = {"wikipedia", "wikisource", "wikibooks"}
@@ -59,6 +63,45 @@ def _preset(payload: dict) -> str:
     if not isinstance(value, str) or value not in PRESETS:
         raise ValueError("Preset inválido.")
     return value
+
+
+def _number(payload: dict, key: str, default: float,
+            minimum: float, maximum: float) -> float:
+    value = payload.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{key} precisa ser um número.")
+    if not minimum <= value <= maximum:
+        raise ValueError(f"{key} precisa estar entre {minimum} e {maximum}.")
+    return value
+
+
+def _v5_checkpoint_names() -> set[str]:
+    """Checkpoints V5 existentes em data/ (checkpoint-v5*.pt)."""
+    try:
+        return {
+            path.name
+            for path in (PROJECT_ROOT / "data").glob("checkpoint-v5*.pt")
+            if path.is_file()
+        }
+    except OSError:
+        return set()
+
+
+def _v5_checkpoint(payload: dict, default: str = "checkpoint-v5.pt") -> str:
+    name = payload.get("checkpoint", default)
+    if not isinstance(name, str) or not V5_CHECKPOINT_RE.fullmatch(name):
+        raise ValueError("Checkpoint V5 inválido.")
+    return name
+
+
+def _genome_v5(payload: dict) -> str | None:
+    """Genoma V5 pedido; None = o run_v5 usa o genoma padrão."""
+    name = payload.get("genome")
+    if name in (None, ""):
+        return None
+    if not isinstance(name, str) or not GENOME_V5_RE.fullmatch(name):
+        raise ValueError("Genoma V5 inválido.")
+    return name
 
 
 def _checkpoint(payload: dict, preset: str) -> str:
@@ -129,6 +172,59 @@ def build_command(action: str, payload: dict) -> list[str]:
             "--populacao", str(_integer(payload, "population", 6, 2, 16)),
             "--geracoes", str(_integer(payload, "generations", 3, 1, 10)),
             "--passos", str(_integer(payload, "steps", 150, 10, 2000)),
+        ]
+    if action == "train_v5":
+        novo = payload.get("novo", False)
+        resume = payload.get("resume", False)
+        if not isinstance(novo, bool) or not isinstance(resume, bool):
+            raise ValueError("novo e resume precisam ser booleanos.")
+        if novo and resume:
+            raise ValueError("novo e resume são excludentes.")
+        genome_name = _genome_v5(payload)
+        genome_path = (PROJECT_ROOT / "data" / genome_name
+                       if genome_name else None)
+        command = [sys.executable, "run_v5.py"]
+        if genome_path is not None and genome_path.is_file():
+            command += ["--genome", str(Path("data") / genome_name)]
+        command += [
+            "--budget-mib", str(_number(payload, "budget_mib", 64.0,
+                                        4.0, 512.0)),
+            "--steps", str(_integer(payload, "steps", 500, 10, 20000)),
+            "--token-budget", str(_integer(payload, "token_budget", 16384,
+                                           1024, 131072)),
+            "--checkpoint", str(Path("data") / _v5_checkpoint(payload)),
+        ]
+        if novo:
+            command.append("--novo")
+        elif resume:
+            command.append("--resume")
+        return command
+    if action == "evolve_v5":
+        return [
+            sys.executable, "run_evolve_v5.py",
+            "--populacao", str(_integer(payload, "population", 4, 2, 12)),
+            "--geracoes", str(_integer(payload, "generations", 2, 1, 8)),
+            "--passos", str(_integer(payload, "steps", 60, 10, 1000)),
+            "--budget-mib", str(_number(payload, "budget_mib", 16.0,
+                                         4.0, 128.0)),
+            "--token-budget", str(_integer(payload, "token_budget", 8192,
+                                           2048, 32768)),
+        ]
+    if action == "grow":
+        out_name = payload.get("out")
+        if out_name in (None, ""):
+            stem = _v5_checkpoint(payload).removesuffix(".pt")
+            out_name = f"{stem}-grown.pt"
+        if not isinstance(out_name, str) or not V5_CHECKPOINT_RE.fullmatch(out_name):
+            raise ValueError("Checkpoint de saída inválido.")
+        return [
+            sys.executable, "run_grow.py",
+            "--checkpoint", str(Path("data") / _v5_checkpoint(payload)),
+            "--add-layers", str(_integer(payload, "add_layers", 2, 0, 32)),
+            "--add-experts", str(_integer(payload, "add_experts", 0, 0, 2)),
+            "--add-context", str(_integer(payload, "add_context", 0, 0, 1024)),
+            "--seed", str(_integer(payload, "seed", 0, 0, 100000)),
+            "--out", str(Path("data") / out_name),
         ]
     if action == "curriculum":
         return [
@@ -296,11 +392,11 @@ class DashboardState:
         self.model = None
         self.tokenizer = None
         self.shape = None
+        self.spec_v5 = None
         self.semantic_agent = None
         self.device = None
         self.loaded_checkpoint: str | None = None
         self.model_parameters = 0
-        self.activity_hooks = []
         self.classroom_lock = threading.RLock()
         self.classroom: LearningSession | None = None
         self._corpus_stamp: tuple[int, int] | None = None
@@ -508,10 +604,10 @@ class DashboardState:
             return {"active": False}
 
     def _release_model(self) -> None:
-        self.activity_hooks.clear()
         self.model = None
         self.tokenizer = None
         self.shape = None
+        self.spec_v5 = None
         self.semantic_agent = None
         self.loaded_checkpoint = None
         self.model_parameters = 0
@@ -535,6 +631,17 @@ class DashboardState:
                     checkpoint = _checkpoint(payload, payload.get("preset", "metade"))
                     if not (PROJECT_ROOT / "data" / checkpoint).is_file():
                         raise FileNotFoundError(f"Checkpoint não encontrado: {checkpoint}")
+            if action == "grow":
+                checkpoint = _v5_checkpoint(payload)
+                if not (PROJECT_ROOT / "data" / checkpoint).is_file():
+                    raise FileNotFoundError(
+                        f"Checkpoint V5 não encontrado: {checkpoint}")
+            if action == "train_v5" and payload.get("resume") \
+                    and not payload.get("novo"):
+                checkpoint = _v5_checkpoint(payload)
+                if not (PROJECT_ROOT / "data" / checkpoint).is_file():
+                    raise FileNotFoundError(
+                        f"Checkpoint V5 não encontrado: {checkpoint}")
             self._release_model()
             env = os.environ.copy()
             env["PYTHONUNBUFFERED"] = "1"
@@ -619,6 +726,21 @@ class DashboardState:
                         "name": name,
                         "bytes": path.stat().st_size,
                     })
+            checkpoints_v5 = []
+            for name in sorted(_v5_checkpoint_names()):
+                path = PROJECT_ROOT / "data" / name
+                checkpoints_v5.append({
+                    "name": name,
+                    "bytes": path.stat().st_size,
+                })
+            lineage_events = 0
+            lineage_path = PROJECT_ROOT / "results" / "v5-lineage.jsonl"
+            try:
+                with lineage_path.open(encoding="utf-8") as handle:
+                    lineage_events = sum(
+                        1 for line in handle if line.strip())
+            except OSError:
+                pass
             loaded = None
             if self.model is not None:
                 loaded = {
@@ -631,9 +753,16 @@ class DashboardState:
                     "context": self.shape.context,
                     "vocabulary": self.tokenizer.vocab_size,
                 }
+                if self.spec_v5 is not None:
+                    loaded["params_total"] = self.spec_v5.params_total
+                    loaded["params_active"] = self.spec_v5.params_active
+                    loaded["experts"] = self.spec_v5.n_experts
+                    loaded["moe_layers"] = self.spec_v5.moe_layers
             return {
                 "job": dict(self.job) if self.job else None,
                 "checkpoints": checkpoints,
+                "checkpoints_v5": checkpoints_v5,
+                "lineage_events": lineage_events,
                 "corpus": self._corpus(),
                 "model": loaded,
                 "skills": self.skill_catalog.list_skills(),
@@ -665,7 +794,8 @@ class DashboardState:
         }
 
     def load_model(self, checkpoint: str) -> dict:
-        if not isinstance(checkpoint, str) or checkpoint not in CHECKPOINTS:
+        allowed = CHECKPOINTS | _v5_checkpoint_names()
+        if not isinstance(checkpoint, str) or checkpoint not in allowed:
             raise ValueError("Checkpoint inválido.")
         path = PROJECT_ROOT / "data" / checkpoint
         if not path.is_file():
@@ -684,13 +814,42 @@ class DashboardState:
             sys.path.insert(0, str(PROJECT_ROOT))
             from genoma_llm.bpe import BPETokenizer
             from genoma_llm.semantic_agent import SemanticAgent
-            from genoma_llm.transformer_genome import develop
-            from run_v4 import PRESETS as TRAIN_PRESETS, build_model
 
             saved = torch.load(path, map_location="cpu", weights_only=False)
             vocab_size = saved["vocab_size"]
             tok_path = PROJECT_ROOT / "data" / f"tokenizer-{vocab_size}.json"
             tokenizer = BPETokenizer.load(tok_path)
+
+            if "spec" in saved:
+                # Organismo V5: o fenótipo viaja no checkpoint.
+                from genoma_llm.organism import OrganismSpec
+                from genoma_llm.organism_torch import OrganismV5
+
+                spec = OrganismSpec.from_dict(saved["spec"])
+                model = OrganismV5(spec, seed=0)
+                model.load_state_dict(saved["model"])
+                model_parameters = sum(
+                    p.numel() for p in model.parameters())
+                device = "cuda" if torch.cuda.is_available() else "cpu"
+                if device == "cuda":
+                    torch.cuda.set_per_process_memory_fraction(0.75, 0)
+                model.to(device).eval()
+                self.model = model
+                self.tokenizer = tokenizer
+                self.shape = SimpleNamespace(
+                    n_layer=spec.n_layer, d_model=spec.d_model,
+                    context=spec.context, ffn_dim=spec.ffn_dim,
+                )
+                self.spec_v5 = spec
+                self.semantic_agent = SemanticAgent()
+                self.model_parameters = model_parameters
+                self.device = device
+                self.loaded_checkpoint = checkpoint
+                return self.status()["model"]
+
+            from genoma_llm.transformer_genome import develop
+            from run_v4 import PRESETS as TRAIN_PRESETS, build_model
+
             preset = saved.get("preset") or next(
                 (name for name in TRAIN_PRESETS
                  if checkpoint == f"checkpoint-{name}.pt"),
@@ -708,11 +867,6 @@ class DashboardState:
             if device == "cuda":
                 torch.cuda.set_per_process_memory_fraction(0.5, 0)
             model.to(device).eval()
-
-            for block in model.blocks:
-                def capture(_module, _inputs, output):
-                    self._activity_capture.append(output.detach().abs().mean())
-                self.activity_hooks.append(block.register_forward_hook(capture))
 
             self.model = model
             self.tokenizer = tokenizer
@@ -827,14 +981,12 @@ class DashboardState:
 
     def _generate_response(self, prompt: str, max_tokens: int,
                            temperature: float) -> dict:
-        """Gera texto pelo transformer e captura a atividade para o dashboard."""
+        """Gera texto pelo transformer carregado."""
         torch = __import__("torch")
         prompt_ids = self.tokenizer.encode(prompt)
         ids = prompt_ids[-max(1, self.shape.context - 1):]
         generated = []
-        token_activity = []
         for _ in range(max_tokens):
-            self._activity_capture = []
             window = torch.tensor(
                 [ids[-self.shape.context:]], device=self.device
             )
@@ -844,7 +996,6 @@ class DashboardState:
                 token = torch.multinomial(probs, 1).item()
             ids.append(token)
             generated.append(token)
-            token_activity.append(list(self._activity_capture))
             text = self.tokenizer.decode(generated)
             if "\nUsuário:" in text or "\nMaria:" in text:
                 break
@@ -854,17 +1005,10 @@ class DashboardState:
             if marker in response:
                 response = response.split(marker)[0]
         response = response.strip()
-        layers = self.shape.n_layer
-        if token_activity:
-            activity = torch.stack([
-                torch.stack(sample[:layers]) for sample in token_activity
-            ]).detach().cpu().tolist()
-        else:
-            activity = []
         return {
             "response": response,
-            "activity": activity,
-            "layers": layers,
+            "activity": [],
+            "layers": self.shape.n_layer,
             "generated_tokens": len(generated),
         }
 

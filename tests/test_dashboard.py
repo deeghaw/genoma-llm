@@ -82,6 +82,50 @@ class DashboardCommandTests(unittest.TestCase):
             "data/checkpoint-dialogo.pt"
         ))
 
+    def test_v5_commands_build_safe_arguments(self):
+        train = build_command("train_v5", {
+            "checkpoint": "checkpoint-v5.pt",
+            "budget_mib": 32,
+            "steps": 200,
+            "token_budget": 8192,
+            "resume": True,
+        })
+        self.assertEqual(train[1], "run_v5.py")
+        self.assertIn("--resume", train)
+        self.assertEqual(train[train.index("--budget-mib") + 1], "32")
+        self.assertEqual(train[train.index("--checkpoint") + 1],
+                         str(Path("data") / "checkpoint-v5.pt"))
+
+        evolve = build_command("evolve_v5", {
+            "population": 4, "generations": 2, "steps": 50,
+            "budget_mib": 8,
+        })
+        self.assertEqual(evolve[1], "run_evolve_v5.py")
+        self.assertEqual(evolve[evolve.index("--geracoes") + 1], "2")
+
+        grow = build_command("grow", {
+            "checkpoint": "checkpoint-v5.pt",
+            "add_layers": 3, "add_experts": 1, "add_context": 256,
+        })
+        self.assertEqual(grow[1], "run_grow.py")
+        self.assertEqual(grow[grow.index("--out") + 1],
+                         str(Path("data") / "checkpoint-v5-grown.pt"))
+        self.assertIn("--add-layers", grow)
+
+    def test_v5_commands_reject_untrusted_names(self):
+        for action, payload in (
+            ("train_v5", {"checkpoint": "..\\outside.pt"}),
+            ("train_v5", {"genome": "../segredo.json"}),
+            ("grow", {"checkpoint": "checkpoint-v4.pt"}),
+            ("grow", {"out": "checkpoint-outside.pt"}),
+            ("evolve_v5", {"population": 1000}),
+        ):
+            with self.subTest(action=action):
+                with self.assertRaises(ValueError):
+                    build_command(action, payload)
+        with self.assertRaises(ValueError):
+            build_command("train_v5", {"novo": True, "resume": True})
+
     def test_commands_reject_unbounded_or_untrusted_parameters(self):
         cases = (
             ("train", {"checkpoint": "..\\outside.pt"}),

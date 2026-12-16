@@ -185,7 +185,16 @@
       border: 1px solid #2b3a3f; border-radius: 99px; background: #10181b;
       color: #aab9b5; padding: 4px 8px; font-size: 10px;
     }
-    .stack .monitor, .stack .log-panel { margin-top: 0; }
+    .stack .log-panel { margin-top: 0; }
+    .stage { margin-bottom: 26px; }
+    .stage-head { display: flex; align-items: baseline; gap: 12px; margin: 0 2px 12px; }
+    .stage-num {
+      display: inline-grid; place-items: center; min-width: 30px; height: 30px;
+      border: 1px solid #3c5a4c; border-radius: 9px; color: var(--mint);
+      background: #122019; font-size: 12px; font-weight: 700;
+    }
+    .stage-title { font-size: 17px; font-weight: 650; letter-spacing: -.02em; }
+    .stage-sub { color: var(--muted); font-size: 12px; }
     .chat-panel { display: flex; flex-direction: column; min-height: 460px; }
     .chat-feed {
       display: flex; flex: 1; flex-direction: column; gap: 12px;
@@ -217,6 +226,8 @@
     .chat-meta select { width: auto; min-width: 175px; padding: 6px 8px; font-size: 11px; }
     .chat-meta .semantic-toggle { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
     .chat-meta .semantic-toggle input { width: auto; }
+    .reply-meta { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+    .reply-meta .hint { color: var(--muted); font-size: 11px; }
     .skill-list { display: grid; gap: 9px; }
     .skill-card { border: 1px solid #27353a; border-radius: 10px; background: #10181b; padding: 11px 12px; }
     .skill-card-head { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
@@ -245,13 +256,6 @@
     .classroom-result { white-space: pre-wrap; color: #c8d8d1; margin: 12px 0; }
     .classroom-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
     .classroom-disclosure { color: var(--muted); font-size: 11px; }
-    .monitor { margin-top: 16px; }
-    .chart-wrap { height: 215px; position: relative; }
-    canvas { width: 100%; height: 100%; }
-    .chart-legend { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 7px; }
-    .legend-item { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; }
-    .legend-swatch { width: 8px; height: 8px; border-radius: 50%; }
-    .chart-note { color: #73827f; font-size: 10px; margin-top: 8px; }
     .log-panel { margin-top: 16px; }
     .log-box {
       height: 220px; overflow: auto; border: 1px solid #253237; border-radius: 10px;
@@ -315,71 +319,19 @@
     <div id="errorBanner" class="error-banner" role="alert"></div>
     <section class="intro">
       <div>
-        <div class="eyebrow">Organismo digital · ciclo experimental</div>
-        <h1>Um corpo. Aprendizado contínuo.</h1>
-        <p class="intro-copy">Selecione o corpo, ensine com o currículo, observe a evolução e acompanhe a experiência. <strong>Os checkpoints são explícitos:</strong> cada etapa parte do modelo escolhido e salva sua própria memória.</p>
+        <div class="eyebrow">Genoma V5 · ciclo de vida do organismo</div>
+        <h1>Um genoma. Um corpo. Evolução contínua.</h1>
+        <p class="intro-copy">O genoma regulador desenvolve o corpo neural; o acervo ensina; a evolução melhora a genética; o crescimento expande sem esquecer. <strong>Checkpoints são explícitos:</strong> cada etapa parte do modelo escolhido e salva sua própria memória.</p>
       </div>
       <span id="jobTag" class="tag">Nenhuma tarefa</span>
     </section>
 
-    <div class="pipeline workflow" aria-label="Fluxo de trabalho">
+    <div class="pipeline workflow" aria-label="Fluxo de vida do organismo">
       <span>01 · Acervo</span><b>→</b><span>02 · Currículo</span><b>→</b>
-      <span>03 · Treino</span><b>→</b><span>04 · Experiência</span><b>→</b>
-      <span>05 · Diálogo</span><b>→</b><span>06 · Conversa</span>
+      <span>03 · Treino</span><b>→</b><span>04 · Evoluir</span><b>→</b>
+      <span>05 · Crescer</span><b>→</b><span>06 · Praticar</span><b>→</b>
+      <span>07 · Conversar</span>
     </div>
-
-    <article class="panel classroom-panel">
-      <div class="panel-head">
-        <div>
-          <div class="eyebrow">Modo aula · Gemini</div>
-          <h2>Ensino intensivo por níveis</h2>
-          <p class="panel-description">A Maria responde usando o checkpoint local; Gemini 3.5 Flash Lite ensina e corrige, com fallback para 3.1 e 2.5 Flash Lite. São cinco níveis; é preciso atingir 80% para avançar.</p>
-        </div>
-        <span id="classroomTag" class="tag">Nenhuma aula ativa</span>
-      </div>
-      <div id="classroomSetup" class="classroom-form">
-        <div class="controls-grid">
-          <div class="control">
-            <label for="geminiApiKey">Chave da API Gemini</label>
-            <input id="geminiApiKey" type="password" autocomplete="new-password" maxlength="500" placeholder="Cole sua chave; ela fica somente na memória desta sessão">
-          </div>
-          <div class="control">
-            <label for="geminiModel">Modelo</label>
-            <input id="geminiModel" value="gemini-3.5-flash-lite" maxlength="100" spellcheck="false">
-          </div>
-          <div class="control">
-            <label for="classroomTopic">Tema de estudo</label>
-            <input id="classroomTopic" maxlength="200" placeholder="Ex.: fundamentos de biologia molecular">
-          </div>
-          <div class="control">
-            <label for="classroomTarget">Nível desejado</label>
-            <select id="classroomTarget">
-              <option value="1">1 · Fundamentos</option>
-              <option value="2">2 · Conexões</option>
-              <option value="3" selected>3 · Aplicação</option>
-              <option value="4">4 · Análise</option>
-              <option value="5">5 · Síntese</option>
-            </select>
-          </div>
-        </div>
-        <div class="classroom-actions">
-          <button id="classroomStartButton" class="button" type="button">Iniciar modo aula</button>
-        </div>
-        <p class="classroom-disclosure">Inicialize um checkpoint da Maria na seção “Inicializar o modelo” antes de começar. A Maria gera as respostas localmente; o tema, o material da aula, as respostas dela e trechos locais encontrados são enviados ao Google Gemini para ensino e correção. A chave não é gravada em arquivo nem exibida nos logs. A aula não altera automaticamente os pesos ou checkpoints.</p>
-      </div>
-      <div id="classroomActive" hidden>
-        <div id="classroomProgress" class="classroom-progress" aria-live="polite"></div>
-        <h3 id="classroomLessonTitle"></h3>
-        <div id="classroomExplanation" class="classroom-lesson"></div>
-        <ul id="classroomPoints" class="classroom-points"></ul>
-        <div id="classroomQuestions" class="classroom-questions"></div>
-        <div id="classroomAssessmentResult" class="classroom-result" role="status" aria-live="polite"></div>
-        <div class="classroom-actions">
-          <button id="classroomNextButton" class="button secondary" type="button" hidden>Próxima aula</button>
-          <button id="classroomStopButton" class="button danger" type="button">Encerrar aula</button>
-        </div>
-      </div>
-    </article>
 
     <section class="grid stats" aria-label="Métricas do modelo">
       <article class="stat">
@@ -403,307 +355,443 @@
         <div id="backendName" class="stat-note">Aguardando inicialização</div>
       </article>
       <article class="stat">
-        <div class="stat-label">Memórias disponíveis</div>
-        <div id="checkpointCount" class="stat-value">—</div>
-        <div class="stat-note">checkpoints locais em data/</div>
+        <div class="stat-label">Avaliações na linhagem V5</div>
+        <div id="lineageCount" class="stat-value">—</div>
+        <div class="stat-note">registros em results/v5-lineage.jsonl</div>
       </article>
     </section>
 
-    <article class="panel acquisition-panel">
-      <div class="panel-head">
-        <div>
-          <div class="eyebrow">Passo 1 · base de conhecimento</div>
-          <h2>Adquirir acervo</h2>
-          <p class="panel-description">Comece pela curadoria Wikimedia e pelos livros de domínio público. Tudo fica em <code>data/wiki/</code>, com fonte, data e licença registradas no manifest.</p>
-        </div>
-        <span id="corpusTag" class="tag">Verificando acervo</span>
+    <!-- ============ 01 · ACERVO ============ -->
+    <section class="stage">
+      <div class="stage-head">
+        <span class="stage-num">01</span>
+        <div><span class="stage-title">Adquirir acervo</span><br><span class="stage-sub">A base de conhecimento da Maria — tudo fica em <code>data/wiki/</code> com fonte, data e licença.</span></div>
       </div>
-
-      <div class="corpus-summary">
-        <div>
-          <div class="corpus-value"><span id="corpusTexts">—</span> textos</div>
-          <div class="corpus-note"><span id="corpusChars">—</span> caracteres · <span id="corpusUpdated">aguardando manifest</span></div>
+      <article class="panel acquisition-panel">
+        <div class="panel-head">
+          <div>
+            <div class="eyebrow">Passo 1 · base de conhecimento</div>
+            <h2>Fontes e importações</h2>
+            <p class="panel-description">Comece pela curadoria Wikimedia e pelos livros de domínio público.</p>
+          </div>
+          <span id="corpusTag" class="tag">Verificando acervo</span>
         </div>
-        <div id="corpusSources" class="source-list" aria-label="Fontes do acervo"></div>
-      </div>
 
-      <div class="acquisition-toolbar">
-        <div class="control">
-          <label for="forageSource">Projeto Wikimedia</label>
-          <select id="forageSource">
-            <option value="wikipedia">Wikipedia</option>
-            <option value="wikisource">Wikisource</option>
-            <option value="wikibooks">Wikilivros</option>
-          </select>
+        <div class="corpus-summary">
+          <div>
+            <div class="corpus-value"><span id="corpusTexts">—</span> textos</div>
+            <div class="corpus-note"><span id="corpusChars">—</span> caracteres · <span id="corpusUpdated">aguardando manifest</span></div>
+          </div>
+          <div id="corpusSources" class="source-list" aria-label="Fontes do acervo"></div>
         </div>
-        <p class="hint">Vale para curadoria, títulos e busca livre. O Gutenberg usa o catálogo próprio.</p>
-      </div>
 
-      <div class="acquisition-grid">
-        <section class="acquisition-card wide">
-          <div class="action-top">
-            <div><h3>Dump oficial da Wikipedia PT</h3><p>Importação em volume sem API: retoma o download de <code>data/ptwiki-latest-pages-articles.xml.bz2</code> se preciso e lê em streaming.</p></div>
-            <span class="tag">volume</span>
+        <div class="acquisition-toolbar">
+          <div class="control">
+            <label for="forageSource">Projeto Wikimedia</label>
+            <select id="forageSource">
+              <option value="wikipedia">Wikipedia</option>
+              <option value="wikisource">Wikisource</option>
+              <option value="wikibooks">Wikilivros</option>
+            </select>
           </div>
-          <div class="action-bottom">
-            <div class="controls-grid">
-              <div class="control"><label for="dumpLimit">Limite (milhões de caracteres)</label><input id="dumpLimit" type="number" min="1" max="1000" value="50"></div>
-            </div>
-            <button class="button action-button" data-action="forage" data-mode="dump">Importar dump</button>
-          </div>
-        </section>
-
-        <section class="acquisition-card">
-          <div class="action-top">
-            <div><h3>Curadoria Wikimedia</h3><p>Artigos destacados e títulos fundamentais; é o melhor primeiro passo.</p></div>
-            <span class="tag ready">recomendado</span>
-          </div>
-          <div class="action-bottom">
-            <div class="controls-grid">
-              <div class="control"><label for="curationLimit">Textos novos</label><input id="curationLimit" type="number" min="1" max="200" value="20"></div>
-            </div>
-            <button class="button action-button" data-action="forage" data-mode="curadoria">Buscar curadoria</button>
-          </div>
-        </section>
-
-        <section class="acquisition-card">
-          <div class="action-top">
-            <div><h3>Project Gutenberg</h3><p>Livros em português de domínio público, com autor e licença registrados.</p></div>
-            <span class="tag">livros</span>
-          </div>
-          <div class="action-bottom">
-            <div class="controls-grid">
-              <div class="control"><label for="gutenbergLimit">Livros</label><input id="gutenbergLimit" type="number" min="1" max="23" value="5"></div>
-            </div>
-            <button class="button action-button" data-action="forage" data-mode="gutenberg">Importar livros</button>
-          </div>
-        </section>
-
-        <section class="acquisition-card">
-          <div class="action-top">
-            <div><h3>Títulos específicos</h3><p>Lista separada por ponto e vírgula, no projeto Wikimedia escolhido acima.</p></div>
-            <span class="tag">dirigido</span>
-          </div>
-          <div class="action-bottom">
-            <div class="controls-grid">
-              <div class="control"><label for="forageTitles">Títulos</label><input id="forageTitles" placeholder="Lógica; DNA; Fotossíntese"></div>
-              <div class="control"><label for="titlesLimit">Máximo</label><input id="titlesLimit" type="number" min="1" max="50" value="5"></div>
-            </div>
-            <button class="button action-button" data-action="forage" data-mode="titulos">Buscar títulos</button>
-          </div>
-        </section>
-
-        <section class="acquisition-card">
-          <div class="action-top">
-            <div><h3>Busca livre</h3><p>Um termo no projeto Wikimedia; útil para completar lacunas do acervo.</p></div>
-            <span class="tag">opcional</span>
-          </div>
-          <div class="action-bottom">
-            <div class="controls-grid">
-              <div class="control"><label for="forageSearch">Termo</label><input id="forageSearch" placeholder="fotossíntese"></div>
-              <div class="control"><label for="searchLimit">Máximo</label><input id="searchLimit" type="number" min="1" max="50" value="5"></div>
-            </div>
-            <button class="button action-button" data-action="forage" data-mode="busca">Buscar termo</button>
-          </div>
-        </section>
-      </div>
-
-      <details class="local-import">
-        <summary>Importar um arquivo local licenciado</summary>
-        <div class="controls-grid local-grid">
-          <div class="control"><label for="localPath">Caminho do arquivo</label><input id="localPath" placeholder="C:\...\livro.txt"></div>
-          <div class="control"><label for="localTitle">Título</label><input id="localTitle" placeholder="Meu livro"></div>
-          <div class="control"><label for="localLicense">Licença</label><input id="localLicense" placeholder="CC BY 4.0"></div>
-          <div class="control"><label for="localAuthor">Autor (opcional)</label><input id="localAuthor" placeholder="Autora Exemplo"></div>
+          <p class="hint">Vale para curadoria, títulos e busca livre. O Gutenberg usa o catálogo próprio.</p>
         </div>
-        <div class="local-actions">
-          <span class="hint">O texto entra como fonte local; mínimo de 200 caracteres.</span>
-          <button class="button secondary action-button" data-action="forage" data-mode="arquivo">Importar arquivo</button>
-        </div>
-      </details>
 
-      <div id="recentAcquisitions" class="recent-acquisitions" aria-live="polite"></div>
-    </article>
-
-    <section class="grid main-grid">
-      <div class="stack">
-        <article class="panel">
-          <div class="panel-head">
-            <div>
-              <div class="eyebrow">Passos 2 a 5 · ensino e prática</div>
-              <h2>Preparar, treinar e conversar</h2>
-              <p class="panel-description">Comandos executados localmente; o log acompanha a saída real dos scripts.</p>
+        <div class="acquisition-grid">
+          <section class="acquisition-card wide">
+            <div class="action-top">
+              <div><h3>Dump oficial da Wikipedia PT</h3><p>Importação em volume sem API: retoma o download de <code>data/ptwiki-latest-pages-articles.xml.bz2</code> se preciso e lê em streaming.</p></div>
+              <span class="tag">volume</span>
             </div>
-            <span class="tag">1 processo por vez</span>
-          </div>
-          <div class="pipeline" aria-label="Fluxo de ensino">
-            <span>Currículo</span><b>→</b><span>Treino</span><b>→</b>
-            <span>Experiência</span><b>→</b><span>Diálogo</span>
-          </div>
-          <div id="checkpointHint" class="inline-hint" hidden>
-            Nenhum checkpoint criado ainda. Use o treino para criar o corpo inicial; depois experiência, diálogo e chat ficam liberados.
-          </div>
-
-          <div class="action-card">
-            <div class="action-top"><div><h3>02 · Gerar currículo e diálogos</h3><p>Cria exercícios com passo a passo (curriculo.txt) e conversas sintéticas (dialogo.txt) para misturar ao treino.</p></div><span class="tag">aula</span></div>
-            <div class="action-bottom">
-              <div class="controls-grid"><div class="control"><label for="exercises">Exercícios</label><input id="exercises" type="number" min="100" max="100000" value="20000"></div></div>
-              <button class="button action-button" data-action="curriculum">Gerar currículo</button>
-            </div>
-          </div>
-
-          <div class="action-card">
-            <div class="action-top"><div><h3>03 · Treinar / continuar corpo</h3><p>Retoma o checkpoint escolhido, preserva o genoma e mistura currículo e diálogos ao acervo.</p></div><span class="tag">run_v4.py</span></div>
             <div class="action-bottom">
               <div class="controls-grid">
-                <div class="control"><label for="trainPreset">Preset</label><select id="trainPreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
-                <div class="control"><label for="trainCheckpoint">Checkpoint de origem</label><select id="trainCheckpoint" class="checkpoint-select"></select></div>
+                <div class="control"><label for="dumpLimit">Limite (milhões de caracteres)</label><input id="dumpLimit" type="number" min="1" max="1000" value="50"></div>
               </div>
-              <button id="trainButton" class="button action-button" data-action="train" disabled>Treinar corpo</button>
+              <button class="button action-button" data-action="forage" data-mode="dump">Importar dump</button>
             </div>
-          </div>
+          </section>
 
-          <div class="action-card">
-            <div class="action-top"><div><h3>04 · Aprender com experiência</h3><p>Tenta problemas novos, treina só resoluções próprias verificadas, adapta a dificuldade de 0 a 4 e usa replay.</p></div><span class="tag">STaR</span></div>
+          <section class="acquisition-card">
+            <div class="action-top">
+              <div><h3>Curadoria Wikimedia</h3><p>Artigos destacados e títulos fundamentais; é o melhor primeiro passo.</p></div>
+              <span class="tag ready">recomendado</span>
+            </div>
             <div class="action-bottom">
               <div class="controls-grid">
-                <div class="control"><label for="experiencePreset">Preset do corpo</label><select id="experiencePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
-                <div class="control"><label for="experienceCheckpoint">Checkpoint de origem</label><select id="experienceCheckpoint" class="checkpoint-select"></select></div>
-                <div class="control"><label for="rounds">Rodadas</label><input id="rounds" type="number" min="1" max="20" value="5"></div>
-                <div class="control"><label for="problems">Problemas por rodada</label><input id="problems" type="number" min="1" max="500" value="40"></div>
+                <div class="control"><label for="curationLimit">Textos novos</label><input id="curationLimit" type="number" min="1" max="200" value="20"></div>
               </div>
-              <button class="button action-button" data-action="experience" data-requires-checkpoint="true" disabled>Iniciar experiência</button>
+              <button class="button action-button" data-action="forage" data-mode="curadoria">Buscar curadoria</button>
             </div>
-          </div>
+          </section>
 
-          <div class="action-card">
-            <div class="action-top"><div><h3>05 · Ensinar formato de diálogo</h3><p>SFT com máscara só nas falas da Maria: cumprimentos, identidade, capacidades, tarefas e até a Maria iniciando a conversa.</p></div><span class="tag">SFT</span></div>
+          <section class="acquisition-card">
+            <div class="action-top">
+              <div><h3>Project Gutenberg</h3><p>Livros em português de domínio público, com autor e licença registrados.</p></div>
+              <span class="tag">livros</span>
+            </div>
             <div class="action-bottom">
               <div class="controls-grid">
-                <div class="control"><label for="dialoguePreset">Preset do corpo</label><select id="dialoguePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
-                <div class="control"><label for="dialogueCheckpoint">Checkpoint de origem</label><select id="dialogueCheckpoint" class="checkpoint-select"></select></div>
-                <div class="control"><label for="dialogueSteps">Passos</label><input id="dialogueSteps" type="number" min="50" max="2000" value="400"></div>
+                <div class="control"><label for="gutenbergLimit">Livros</label><input id="gutenbergLimit" type="number" min="1" max="23" value="5"></div>
               </div>
-              <button class="button action-button" data-action="dialogue" data-requires-checkpoint="true" disabled>Ensinar diálogo</button>
+              <button class="button action-button" data-action="forage" data-mode="gutenberg">Importar livros</button>
             </div>
-          </div>
-        </article>
+          </section>
 
-        <article class="panel">
-          <div class="panel-head">
-            <div>
-              <div class="eyebrow">Opcional · genoma</div>
-              <h2>Explorar um novo corpo</h2>
-              <p class="panel-description">A evolução procura um genoma candidato e atualiza <code>data/genome-evoluido.json</code>; o checkpoint já treinado não é alterado.</p>
+          <section class="acquisition-card">
+            <div class="action-top">
+              <div><h3>Títulos específicos</h3><p>Lista separada por ponto e vírgula, no projeto Wikimedia escolhido acima.</p></div>
+              <span class="tag">dirigido</span>
             </div>
-            <span class="tag">CPU / GPU</span>
-          </div>
-          <div class="action-card">
-            <div class="action-top"><div><h3>Evolução do genoma</h3><p>Busca um corpo candidato; use depois de validar o aprendizado do corpo atual.</p></div><span class="tag">experimental</span></div>
             <div class="action-bottom">
               <div class="controls-grid">
-                <div class="control"><label for="population">População</label><input id="population" type="number" min="2" max="16" value="6"></div>
-                <div class="control"><label for="generations">Gerações</label><input id="generations" type="number" min="1" max="10" value="3"></div>
+                <div class="control"><label for="forageTitles">Títulos</label><input id="forageTitles" placeholder="Lógica; DNA; Fotossíntese"></div>
+                <div class="control"><label for="titlesLimit">Máximo</label><input id="titlesLimit" type="number" min="1" max="50" value="5"></div>
               </div>
-              <button class="button secondary action-button" data-action="evolve">Iniciar evolução</button>
+              <button class="button action-button" data-action="forage" data-mode="titulos">Buscar títulos</button>
             </div>
-          </div>
-        </article>
+          </section>
 
-        <article class="panel monitor">
-          <div class="panel-head">
-            <div>
-              <h2>Atividade sináptica observada</h2>
-              <p class="panel-description">Atividade média por camada durante a geração da resposta mais recente.</p>
+          <section class="acquisition-card">
+            <div class="action-top">
+              <div><h3>Busca livre</h3><p>Um termo no projeto Wikimedia; útil para completar lacunas do acervo.</p></div>
+              <span class="tag">opcional</span>
             </div>
-            <span id="chartState" class="tag">Aguardando chat</span>
-          </div>
-          <div class="chart-wrap"><canvas id="activityChart" aria-label="Gráfico de atividade neural por camada"></canvas></div>
-          <div id="chartLegend" class="chart-legend"></div>
-          <p class="chart-note">Proxy experimental: média de |ativação| na saída de cada bloco, sobre o contexto processado a cada token gerado. Não representa medição direta dos pesos sinápticos.</p>
-        </article>
+            <div class="action-bottom">
+              <div class="controls-grid">
+                <div class="control"><label for="forageSearch">Termo</label><input id="forageSearch" placeholder="fotossíntese"></div>
+                <div class="control"><label for="searchLimit">Máximo</label><input id="searchLimit" type="number" min="1" max="50" value="5"></div>
+              </div>
+              <button class="button action-button" data-action="forage" data-mode="busca">Buscar termo</button>
+            </div>
+          </section>
+        </div>
 
-        <article class="panel log-panel">
-          <div class="panel-head">
-            <div><h2>Saída dos scripts</h2><p class="panel-description">Mensagens e progresso recebidos do processo atual.</p></div>
-            <button id="stopButton" class="button danger small" disabled>Parar tarefa</button>
+        <details class="local-import">
+          <summary>Importar um arquivo local licenciado</summary>
+          <div class="controls-grid local-grid">
+            <div class="control"><label for="localPath">Caminho do arquivo</label><input id="localPath" placeholder="C:\...\livro.txt"></div>
+            <div class="control"><label for="localTitle">Título</label><input id="localTitle" placeholder="Meu livro"></div>
+            <div class="control"><label for="localLicense">Licença</label><input id="localLicense" placeholder="CC BY 4.0"></div>
+            <div class="control"><label for="localAuthor">Autor (opcional)</label><input id="localAuthor" placeholder="Autora Exemplo"></div>
           </div>
-          <div id="logBox" class="log-box" role="log" aria-live="polite"></div>
-        </article>
+          <div class="local-actions">
+            <span class="hint">O texto entra como fonte local; mínimo de 200 caracteres.</span>
+            <button class="button secondary action-button" data-action="forage" data-mode="arquivo">Importar arquivo</button>
+          </div>
+        </details>
+
+        <div id="recentAcquisitions" class="recent-acquisitions" aria-live="polite"></div>
+      </article>
+    </section>
+
+    <!-- ============ 02 · ENSINO ============ -->
+    <section class="stage">
+      <div class="stage-head">
+        <span class="stage-num">02</span>
+        <div><span class="stage-title">Ensinar o corpo</span><br><span class="stage-sub">Currículo sintético + treino no acervo. O corpo V4 usa presets; o corpo V5 usa o genoma regulador.</span></div>
       </div>
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="eyebrow">Passos 2 e 3 · ensino</div>
+            <h2>Preparar e treinar</h2>
+            <p class="panel-description">Comandos executados localmente; o log acompanha a saída real dos scripts. Um processo por vez.</p>
+          </div>
+          <span class="tag">1 processo por vez</span>
+        </div>
+        <div class="pipeline" aria-label="Fluxo de ensino">
+          <span>Currículo</span><b>→</b><span>Treino V4</span><b>→</b>
+          <span>Treino V5</span>
+        </div>
+        <div id="checkpointHint" class="inline-hint" hidden>
+          Nenhum checkpoint criado ainda. Use o treino para criar o corpo inicial; depois experiência, diálogo e chat ficam liberados.
+        </div>
 
-      <div class="stack">
-        <article class="panel">
-          <div class="panel-head">
-            <div><h2>Inicializar o modelo</h2><p class="panel-description">Carregue pesos locais para monitorar e conversar.</p></div>
-            <span id="modelTag" class="tag">Desligado</span>
+        <div class="action-card">
+          <div class="action-top"><div><h3>Gerar currículo e diálogos</h3><p>Cria exercícios com passo a passo (curriculo.txt) e conversas sintéticas (dialogo.txt) para misturar ao treino.</p></div><span class="tag">aula</span></div>
+          <div class="action-bottom">
+            <div class="controls-grid"><div class="control"><label for="exercises">Exercícios</label><input id="exercises" type="number" min="100" max="100000" value="20000"></div></div>
+            <button class="button action-button" data-action="curriculum">Gerar currículo</button>
           </div>
-          <div class="model-controls">
-            <div class="control"><label for="chatCheckpoint">Checkpoint para o chat</label><select id="chatCheckpoint" class="checkpoint-select"></select></div>
-            <button id="loadModelButton" class="button secondary" disabled>Iniciar modelo</button>
-          </div>
-        </article>
+        </div>
 
-        <article class="panel">
-          <div class="panel-head">
-            <div><h2>Habilidades locais</h2><p class="panel-description">Execução determinística independente do Transformer; o desempenho é registrado localmente.</p></div>
-            <span class="tag ready">skills</span>
+        <div class="action-card">
+          <div class="action-top"><div><h3>Treinar corpo V4 (preset)</h3><p>Transformer denso clássico: presets leve/metade/crescimento. Retoma o checkpoint escolhido e preserva o genoma.</p></div><span class="tag">run_v4.py</span></div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="trainPreset">Preset</label><select id="trainPreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
+              <div class="control"><label for="trainCheckpoint">Checkpoint de origem</label><select id="trainCheckpoint" class="ck-v4"></select></div>
+            </div>
+            <button id="trainButton" class="button action-button" data-action="train" disabled>Treinar corpo</button>
           </div>
-          <div id="skillList" class="skill-list" aria-live="polite"></div>
-          <form id="skillTestForm" class="skill-test">
+        </div>
+
+        <div class="action-card">
+          <div class="action-top"><div><h3>Treinar corpo V5 (genoma regulador)</h3><p>Organismo modular MoE: usa <code>data/genome-v5.json</code> se existir, senão o genoma padrão. Orçamento em MiB limita os parâmetros totais; ativos por token são contados à parte.</p></div><span class="tag">run_v5.py</span></div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="trainV5Checkpoint">Checkpoint V5</label><select id="trainV5Checkpoint" class="ck-v5"></select></div>
+              <div class="control"><label for="trainV5Budget">Orçamento (MiB)</label><input id="trainV5Budget" type="number" min="4" max="512" value="64"></div>
+              <div class="control"><label for="trainV5Steps">Passos</label><input id="trainV5Steps" type="number" min="10" max="20000" value="500"></div>
+              <div class="control"><label for="trainV5Tokens">Tokens/passo</label><input id="trainV5Tokens" type="number" min="1024" max="131072" value="16384"></div>
+            </div>
+            <div class="controls-grid" style="flex:0 0 auto">
+              <label class="semantic-toggle" style="display:inline-flex;align-items:center;gap:6px;color:#aab9b5;font-size:11px"><input id="trainV5Resume" type="checkbox" checked> retomar memória (pesos + otimizador)</label>
+              <label class="semantic-toggle" style="display:inline-flex;align-items:center;gap:6px;color:#aab9b5;font-size:11px"><input id="trainV5Novo" type="checkbox"> começar do zero</label>
+            </div>
+            <button class="button secondary action-button" data-action="train_v5">Treinar V5</button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ============ 03 · AULA ============ -->
+    <section class="stage">
+      <div class="stage-head">
+        <span class="stage-num">03</span>
+        <div><span class="stage-title">Aula com Gemini</span><br><span class="stage-sub">Ensino intensivo por níveis; a Maria responde com o checkpoint local.</span></div>
+      </div>
+      <article class="panel classroom-panel">
+        <div class="panel-head">
+          <div>
+            <div class="eyebrow">Modo aula · Gemini</div>
+            <h2>Ensino por níveis</h2>
+            <p class="panel-description">Gemini 3.5 Flash Lite ensina e corrige, com fallback para 3.1 e 2.5 Flash Lite. São cinco níveis; é preciso atingir 80% para avançar.</p>
+          </div>
+          <span id="classroomTag" class="tag">Nenhuma aula ativa</span>
+        </div>
+        <div id="classroomSetup" class="classroom-form">
+          <div class="controls-grid">
             <div class="control">
-              <label for="skillChoice">Testar habilidade</label>
-              <select id="skillChoice">
-                <option value="matematica">Matemática</option>
-                <option value="pesquisa">Conhecimento e pesquisa</option>
+              <label for="geminiApiKey">Chave da API Gemini</label>
+              <input id="geminiApiKey" type="password" autocomplete="new-password" maxlength="500" placeholder="Cole sua chave; ela fica somente na memória desta sessão">
+            </div>
+            <div class="control">
+              <label for="geminiModel">Modelo</label>
+              <input id="geminiModel" value="gemini-3.5-flash-lite" maxlength="100" spellcheck="false">
+            </div>
+            <div class="control">
+              <label for="classroomTopic">Tema de estudo</label>
+              <input id="classroomTopic" maxlength="200" placeholder="Ex.: fundamentos de biologia molecular">
+            </div>
+            <div class="control">
+              <label for="classroomTarget">Nível desejado</label>
+              <select id="classroomTarget">
+                <option value="1">1 · Fundamentos</option>
+                <option value="2">2 · Conexões</option>
+                <option value="3" selected>3 · Aplicação</option>
+                <option value="4">4 · Análise</option>
+                <option value="5">5 · Síntese</option>
               </select>
             </div>
-            <div class="control">
-              <label for="skillInput">Tarefa</label>
-              <textarea id="skillInput" maxlength="1000" rows="2" placeholder="Ex.: Quanto é 15% de 200?" required></textarea>
-            </div>
-            <button id="skillTestButton" class="button secondary" type="submit">Executar teste</button>
-          </form>
-          <div id="skillResult" class="skill-result" role="status" aria-live="polite"></div>
-        </article>
-
-        <article class="panel chat-panel">
-          <div class="panel-head">
-            <div><h2>Conversa com Maria</h2><p class="panel-description">Chat local no formato Usuário/Maria; ela também pode iniciar o assunto.</p></div>
-            <span class="tag">privado · localhost</span>
           </div>
-          <div class="chat-meta">
-            <label for="maxTokens">Tamanho da resposta</label>
-            <select id="maxTokens"><option value="40">curta · 40 tokens</option><option value="80" selected>normal · 80 tokens</option><option value="120">longa · 120 tokens</option><option value="160">máxima · 160 tokens</option></select>
-            <label class="semantic-toggle"><input id="useSemantic" type="checkbox" checked> Camada semântica beta</label>
+          <div class="classroom-actions">
+            <button id="classroomStartButton" class="button" type="button">Iniciar modo aula</button>
           </div>
-          <div class="chat-actions">
-            <button id="startConversationButton" class="button secondary small" type="button" disabled>Deixar a Maria iniciar</button>
-            <span class="hint">Começa uma conversa nova com a Maria puxando assunto.</span>
+          <p class="classroom-disclosure">Inicialize um checkpoint da Maria na seção “Conversar” antes de começar. A Maria gera as respostas localmente; o tema, o material da aula, as respostas dela e trechos locais encontrados são enviados ao Google Gemini para ensino e correção. A chave não é gravada em arquivo nem exibida nos logs. A aula não altera automaticamente os pesos ou checkpoints.</p>
+        </div>
+        <div id="classroomActive" hidden>
+          <div id="classroomProgress" class="classroom-progress" aria-live="polite"></div>
+          <h3 id="classroomLessonTitle"></h3>
+          <div id="classroomExplanation" class="classroom-lesson"></div>
+          <ul id="classroomPoints" class="classroom-points"></ul>
+          <div id="classroomQuestions" class="classroom-questions"></div>
+          <div id="classroomAssessmentResult" class="classroom-result" role="status" aria-live="polite"></div>
+          <div class="classroom-actions">
+            <button id="classroomNextButton" class="button secondary" type="button" hidden>Próxima aula</button>
+            <button id="classroomStopButton" class="button danger" type="button">Encerrar aula</button>
           </div>
-          <div id="chatFeed" class="chat-feed">
-            <div class="empty-chat"><div class="orb">M</div><div>Inicie um checkpoint para abrir a conversa.</div></div>
-          </div>
-          <form id="chatForm" class="chat-compose">
-            <textarea id="chatInput" aria-label="Mensagem para Maria" placeholder="Escreva uma mensagem..." maxlength="1000" disabled></textarea>
-            <button id="sendButton" class="button" type="submit" disabled>Enviar</button>
-          </form>
-          <div id="suggestionChips" class="suggestions" aria-label="Sugestões de mensagens"></div>
-        </article>
-      </div>
+        </div>
+      </article>
     </section>
-    <p class="footnote">Executado apenas neste computador · checkpoints e dados permanecem em data/ · a evolução altera o genoma, não o checkpoint já treinado.</p>
+
+    <!-- ============ 04/05 · EVOLUIR E CRESCER ============ -->
+    <section class="stage">
+      <div class="stage-head">
+        <span class="stage-num">04</span>
+        <div><span class="stage-title">Evoluir a genética e crescer o corpo</span><br><span class="stage-sub">A evolução V5 seleciona genomas reguladores (MoE, contexto, plasticidade); o crescimento expande um checkpoint vivo preservando o que ele já sabe. Nada sobrescreve o original.</span></div>
+      </div>
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="eyebrow">Passos 4 e 5 · genética</div>
+            <h2>Evolução V5 e crescimento</h2>
+            <p class="panel-description">Cada avaliação vira uma linha em <code>results/v5-lineage.jsonl</code> com fitness, val_loss, prova e parâmetros totais/ativos. O campeão fica em <code>data/genome-v5.json</code>.</p>
+          </div>
+          <span class="tag">genoma regulador</span>
+        </div>
+
+        <div class="action-card">
+          <div class="action-top"><div><h3>Evoluir genoma V5</h3><p>População de genomas reguladores; cada um desenvolve um organismo e é avaliado por validação + prova de raciocínio − custo de parâmetros. Niching mantém corpos estruturalmente diferentes.</p></div><span class="tag">run_evolve_v5.py</span></div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="v5Population">População</label><input id="v5Population" type="number" min="2" max="12" value="4"></div>
+              <div class="control"><label for="v5Generations">Gerações</label><input id="v5Generations" type="number" min="1" max="8" value="2"></div>
+              <div class="control"><label for="v5Steps">Passos/indivíduo</label><input id="v5Steps" type="number" min="10" max="1000" value="60"></div>
+              <div class="control"><label for="v5Budget">Orçamento (MiB)</label><input id="v5Budget" type="number" min="4" max="128" value="16"></div>
+            </div>
+            <button class="button secondary action-button" data-action="evolve_v5">Evoluir genoma</button>
+          </div>
+        </div>
+
+        <div class="action-card">
+          <div class="action-top"><div><h3>Crescer um organismo</h3><p>Expande um checkpoint V5 — mais blocos, mais experts MoE ou mais contexto — herdando os pesos compatíveis. Salva um checkpoint novo; o original fica intacto.</p></div><span class="tag">run_grow.py</span></div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="growCheckpoint">Checkpoint V5 de origem</label><select id="growCheckpoint" class="ck-v5"></select></div>
+              <div class="control"><label for="growLayers">+ blocos</label><input id="growLayers" type="number" min="0" max="32" value="2"></div>
+              <div class="control"><label for="growExperts">Experts</label><select id="growExperts"><option value="0">manter</option><option value="1">dobrar blocos MoE</option></select></div>
+              <div class="control"><label for="growContext">+ contexto</label><select id="growContext"><option value="0">manter</option><option value="128">+128</option><option value="256">+256</option><option value="512">+512</option><option value="1024">+1024</option></select></div>
+            </div>
+            <button class="button secondary action-button" data-action="grow">Criar descendente</button>
+          </div>
+        </div>
+
+        <details class="local-import">
+          <summary>Legado: evolução do genoma V4 (6 genes)</summary>
+          <p class="hint" style="margin-top:10px">A V4 evolui o genoma denso clássico via <code>run_evolve.py</code> e grava <code>data/genome-evoluido.json</code>. A UI não dispara mais esse fluxo — use o terminal se quiser comparar linhagens.</p>
+        </details>
+      </article>
+    </section>
+
+    <!-- ============ 06 · PRATICAR ============ -->
+    <section class="stage">
+      <div class="stage-head">
+        <span class="stage-num">06</span>
+        <div><span class="stage-title">Praticar: experiência e diálogo</span><br><span class="stage-sub">STaR com verificação e SFT de diálogo — hoje ligados ao corpo V4 (presets); a ponte para organismos V5 é um próximo passo.</span></div>
+      </div>
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="eyebrow">Passo 6 · prática</div>
+            <h2>Experiência e diálogo</h2>
+            <p class="panel-description">Comandos executados localmente; o log acompanha a saída real dos scripts.</p>
+          </div>
+          <span class="tag">corpo V4</span>
+        </div>
+        <div class="pipeline" aria-label="Fluxo de prática">
+          <span>Experiência STaR</span><b>→</b><span>Diálogo SFT</span>
+        </div>
+
+        <div class="action-card">
+          <div class="action-top"><div><h3>Aprender com experiência</h3><p>Tenta problemas novos, treina só resoluções próprias verificadas, adapta a dificuldade de 0 a 4 e usa replay.</p></div><span class="tag">STaR</span></div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="experiencePreset">Preset do corpo</label><select id="experiencePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
+              <div class="control"><label for="experienceCheckpoint">Checkpoint de origem</label><select id="experienceCheckpoint" class="ck-v4"></select></div>
+              <div class="control"><label for="rounds">Rodadas</label><input id="rounds" type="number" min="1" max="20" value="5"></div>
+              <div class="control"><label for="problems">Problemas por rodada</label><input id="problems" type="number" min="1" max="500" value="40"></div>
+            </div>
+            <button class="button action-button" data-action="experience" data-requires-checkpoint="true" disabled>Iniciar experiência</button>
+          </div>
+        </div>
+
+        <div class="action-card">
+          <div class="action-top"><div><h3>Ensinar formato de diálogo</h3><p>SFT com máscara só nas falas da Maria: cumprimentos, identidade, capacidades, tarefas e até a Maria iniciando a conversa.</p></div><span class="tag">SFT</span></div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="dialoguePreset">Preset do corpo</label><select id="dialoguePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
+              <div class="control"><label for="dialogueCheckpoint">Checkpoint de origem</label><select id="dialogueCheckpoint" class="ck-v4"></select></div>
+              <div class="control"><label for="dialogueSteps">Passos</label><input id="dialogueSteps" type="number" min="50" max="2000" value="400"></div>
+            </div>
+            <button class="button action-button" data-action="dialogue" data-requires-checkpoint="true" disabled>Ensinar diálogo</button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ============ 07 · CONVERSAR ============ -->
+    <section class="stage">
+      <div class="stage-head">
+        <span class="stage-num">07</span>
+        <div><span class="stage-title">Conversar com a Maria</span><br><span class="stage-sub">Carregue qualquer checkpoint — V4 ou V5 — e converse localmente.</span></div>
+      </div>
+      <section class="grid main-grid">
+        <div class="stack">
+          <article class="panel">
+            <div class="panel-head">
+              <div><h2>Inicializar o modelo</h2><p class="panel-description">Carregue pesos locais para monitorar e conversar. Aceita checkpoints V4 e V5.</p></div>
+              <span id="modelTag" class="tag">Desligado</span>
+            </div>
+            <div class="model-controls">
+              <div class="control"><label for="chatCheckpoint">Checkpoint para o chat</label><select id="chatCheckpoint" class="ck-all"></select></div>
+              <button id="loadModelButton" class="button secondary" disabled>Iniciar modelo</button>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div><h2>Habilidades locais</h2><p class="panel-description">Execução determinística independente do Transformer; o desempenho é registrado localmente.</p></div>
+              <span class="tag ready">skills</span>
+            </div>
+            <div id="skillList" class="skill-list" aria-live="polite"></div>
+            <form id="skillTestForm" class="skill-test">
+              <div class="control">
+                <label for="skillChoice">Testar habilidade</label>
+                <select id="skillChoice">
+                  <option value="matematica">Matemática</option>
+                  <option value="pesquisa">Conhecimento e pesquisa</option>
+                </select>
+              </div>
+              <div class="control">
+                <label for="skillInput">Tarefa</label>
+                <textarea id="skillInput" maxlength="1000" rows="2" placeholder="Ex.: Quanto é 15% de 200?" required></textarea>
+              </div>
+              <button id="skillTestButton" class="button secondary" type="submit">Executar teste</button>
+            </form>
+            <div id="skillResult" class="skill-result" role="status" aria-live="polite"></div>
+          </article>
+        </div>
+
+        <div class="stack">
+          <article class="panel chat-panel">
+            <div class="panel-head">
+              <div><h2>Conversa com Maria</h2><p class="panel-description">Chat local no formato Usuário/Maria; ela também pode iniciar o assunto.</p></div>
+              <span class="tag">privado · localhost</span>
+            </div>
+            <div class="chat-meta">
+              <label for="maxTokens">Tamanho da resposta</label>
+              <select id="maxTokens"><option value="40">curta · 40 tokens</option><option value="80" selected>normal · 80 tokens</option><option value="120">longa · 120 tokens</option><option value="160">máxima · 160 tokens</option></select>
+              <label class="semantic-toggle"><input id="useSemantic" type="checkbox" checked> Camada semântica beta</label>
+            </div>
+            <div class="chat-actions">
+              <button id="startConversationButton" class="button secondary small" type="button" disabled>Deixar a Maria iniciar</button>
+              <span class="hint">Começa uma conversa nova com a Maria puxando assunto.</span>
+            </div>
+            <div id="chatFeed" class="chat-feed">
+              <div class="empty-chat"><div class="orb">M</div><div>Inicie um checkpoint para abrir a conversa.</div></div>
+            </div>
+            <form id="chatForm" class="chat-compose">
+              <textarea id="chatInput" aria-label="Mensagem para Maria" placeholder="Escreva uma mensagem..." maxlength="1000" disabled></textarea>
+              <button id="sendButton" class="button" type="submit" disabled>Enviar</button>
+            </form>
+            <div class="reply-meta">
+              <span id="replyTag" class="tag">Sem resposta ainda</span>
+              <span class="hint" id="replyHint">rota e confiança da última resposta</span>
+            </div>
+            <div id="suggestionChips" class="suggestions" aria-label="Sugestões de mensagens"></div>
+          </article>
+
+          <article class="panel log-panel">
+            <div class="panel-head">
+              <div><h2>Saída dos scripts</h2><p class="panel-description">Mensagens e progresso recebidos do processo atual.</p></div>
+              <button id="stopButton" class="button danger small" disabled>Parar tarefa</button>
+            </div>
+            <div id="logBox" class="log-box" role="log" aria-live="polite"></div>
+          </article>
+        </div>
+      </section>
+    </section>
+
+    <p class="footnote">Executado apenas neste computador · checkpoints e dados permanecem em data/ · a evolução V5 altera o genoma, não o checkpoint já treinado · a linhagem fica em results/v5-lineage.jsonl.</p>
   </main>
 
   <script>
     const $ = (id) => document.getElementById(id);
     const numberFormat = new Intl.NumberFormat("pt-BR");
-    const colors = ["#9be5bd", "#81cbe0", "#e7c87d", "#e695be", "#a99be8", "#f08c69", "#8ec7a2", "#dbb2eb", "#c5d786", "#76a6dc", "#e6a164", "#85d1cb"];
     let eventCursor = 0;
     let conversation = [];
     let modelReady = false;
-    let latestActivity = [];
-    let latestLayers = 0;
     let sending = false;
     let lastSkillSignature = "";
     let lastClassroomSignature = "";
@@ -735,23 +823,36 @@
       while (box.childElementCount > 500) box.removeChild(box.firstChild);
       box.scrollTop = box.scrollHeight;
     }
-    function checkpointsToSelect(checkpoints) {
-      const selects = document.querySelectorAll(".checkpoint-select");
-      const previous = new Map(Array.from(selects, (select) => [select.id, select.value]));
-      for (const select of selects) {
-        select.replaceChildren();
-        if (!checkpoints.length) {
-          const option = new Option("Nenhum checkpoint", "");
-          select.add(option);
-          continue;
-        }
-        for (const item of checkpoints) {
-          const option = new Option(`${item.name} · ${(item.bytes / 1048576).toFixed(1)} MiB`, item.name);
-          select.add(option);
-        }
-        const preferred = previous.get(select.id);
-        if (preferred && checkpoints.some((item) => item.name === preferred)) select.value = preferred;
-        else if (checkpoints.some((item) => item.name === "checkpoint-metade.pt")) select.value = "checkpoint-metade.pt";
+    function fillSelect(select, items, emptyLabel) {
+      select.replaceChildren();
+      if (!items.length) {
+        select.add(new Option(emptyLabel, ""));
+        return;
+      }
+      for (const item of items) {
+        select.add(new Option(`${item.name} · ${(item.bytes / 1048576).toFixed(1)} MiB`, item.name));
+      }
+    }
+    function checkpointsToSelect(status) {
+      const v4 = status.checkpoints || [];
+      const v5 = status.checkpoints_v5 || [];
+      const all = [...v4, ...v5];
+      for (const select of document.querySelectorAll(".ck-v4")) {
+        const previous = select.value;
+        fillSelect(select, v4, "Nenhum checkpoint V4");
+        if (v4.some((item) => item.name === previous)) select.value = previous;
+        else if (v4.some((item) => item.name === "checkpoint-metade.pt")) select.value = "checkpoint-metade.pt";
+      }
+      for (const select of document.querySelectorAll(".ck-v5")) {
+        const previous = select.value;
+        fillSelect(select, v5, "Nenhum checkpoint V5");
+        if (v5.some((item) => item.name === previous)) select.value = previous;
+      }
+      for (const select of document.querySelectorAll(".ck-all")) {
+        const previous = select.value;
+        fillSelect(select, all, "Nenhum checkpoint");
+        if (all.some((item) => item.name === previous)) select.value = previous;
+        else if (all.some((item) => item.name === "checkpoint-metade.pt")) select.value = "checkpoint-metade.pt";
       }
     }
     function sourceLabel(source) {
@@ -895,17 +996,18 @@
       $("classroomStopButton").disabled = classroomBusy;
     }
     function renderStatus(status) {
-      checkpointsToSelect(status.checkpoints);
+      checkpointsToSelect(status);
       renderCorpus(status.corpus);
       renderClassroom(status.classroom);
-      $("checkpointCount").textContent = numberFormat.format(status.checkpoints.length);
+      $("lineageCount").textContent = numberFormat.format(status.lineage_events || 0);
       renderSkills(status.skills || []);
-      const hasCheckpoint = status.checkpoints.length > 0;
+      const hasV4 = (status.checkpoints || []).length > 0;
+      const hasAny = hasV4 || (status.checkpoints_v5 || []).length > 0;
       const model = status.model;
       modelReady = Boolean(model);
       const active = status.job && ["running", "stopping"].includes(status.job.status);
-      $("loadModelButton").disabled = Boolean(active) || !hasCheckpoint;
-      $("loadModelButton").title = hasCheckpoint ? "" : "Crie um corpo primeiro no treino.";
+      $("loadModelButton").disabled = Boolean(active) || !hasAny;
+      $("loadModelButton").title = hasAny ? "" : "Crie um corpo primeiro no treino.";
       $("chatInput").disabled = !modelReady || Boolean(active) || sending;
       $("sendButton").disabled = $("chatInput").disabled || sending;
       $("startConversationButton").disabled = $("chatInput").disabled || sending;
@@ -916,8 +1018,12 @@
       $("modelTag").classList.toggle("ready", Boolean(model));
       if (model) {
         $("neuronCount").textContent = numberFormat.format(model.neurons);
-        $("parameterCount").textContent = numberFormat.format(model.parameters);
-        $("modelShape").textContent = `${model.layers} camadas · d_model ${model.width} · contexto ${model.context}`;
+        $("parameterCount").textContent = model.params_total
+          ? `${numberFormat.format(model.params_total)} total · ${numberFormat.format(model.params_active)} ativos`
+          : numberFormat.format(model.parameters);
+        $("modelShape").textContent = model.experts
+          ? `${model.layers} camadas · d_model ${model.width} · ctx ${model.context} · ${model.experts} experts (${model.moe_layers} MoE)`
+          : `${model.layers} camadas · d_model ${model.width} · contexto ${model.context}`;
         $("checkpointName").textContent = model.checkpoint.replace("checkpoint-", "").replace(".pt", "");
         $("backendName").textContent = `${model.device.toUpperCase()} · vocabulário ${numberFormat.format(model.vocabulary)}`;
       } else {
@@ -930,17 +1036,17 @@
       const job = status.job;
       document.querySelectorAll(".action-button").forEach((button) => {
         const requiresCheckpoint = button.dataset.requiresCheckpoint === "true";
-        button.disabled = Boolean(active) || (requiresCheckpoint && !hasCheckpoint);
+        button.disabled = Boolean(active) || (requiresCheckpoint && !hasV4);
         if (requiresCheckpoint) {
-          button.title = hasCheckpoint ? "" : "Crie um corpo primeiro no treino.";
+          button.title = hasV4 ? "" : "Crie um corpo V4 primeiro no treino.";
         }
       });
       const trainButton = $("trainButton");
-      trainButton.textContent = hasCheckpoint ? "Treinar corpo" : "Criar corpo inicial";
-      trainButton.title = hasCheckpoint
-        ? "Continua o checkpoint escolhido"
+      trainButton.textContent = hasV4 ? "Treinar corpo" : "Criar corpo inicial";
+      trainButton.title = hasV4
+        ? "Continua o checkpoint V4 escolhido"
         : "Cria data/checkpoint-<preset>.pt do zero";
-      $("checkpointHint").hidden = hasCheckpoint;
+      $("checkpointHint").hidden = hasAny;
       $("stopButton").disabled = !active;
       $("jobTag").textContent = active ? `Executando · ${job.action}` : job && job.status === "failed" ? "Última tarefa falhou" : job && job.status === "completed" ? "Última tarefa concluída" : "Nenhuma tarefa";
       $("jobTag").classList.toggle("ready", Boolean(job && job.status === "completed"));
@@ -973,7 +1079,6 @@
           license: $("localLicense").value, author: $("localAuthor").value
         };
       }
-      if (action === "evolve") return { population: Number($("population").value), generations: Number($("generations").value), steps: 150 };
       if (action === "curriculum") return { exercises: Number($("exercises").value) };
       if (action === "train") {
         const checkpoint = $("trainCheckpoint").value;
@@ -981,6 +1086,30 @@
           ? { preset: $("trainPreset").value, checkpoint }
           : { preset: $("trainPreset").value, new: true };
       }
+      if (action === "train_v5") {
+        const checkpoint = $("trainV5Checkpoint").value;
+        const novo = $("trainV5Novo").checked;
+        return {
+          checkpoint: checkpoint || "checkpoint-v5.pt",
+          budget_mib: Number($("trainV5Budget").value),
+          steps: Number($("trainV5Steps").value),
+          token_budget: Number($("trainV5Tokens").value),
+          resume: !novo && $("trainV5Resume").checked,
+          novo
+        };
+      }
+      if (action === "evolve_v5") return {
+        population: Number($("v5Population").value),
+        generations: Number($("v5Generations").value),
+        steps: Number($("v5Steps").value),
+        budget_mib: Number($("v5Budget").value)
+      };
+      if (action === "grow") return {
+        checkpoint: $("growCheckpoint").value || "checkpoint-v5.pt",
+        add_layers: Number($("growLayers").value),
+        add_experts: Number($("growExperts").value),
+        add_context: Number($("growContext").value)
+      };
       if (action === "experience") return {
         preset: $("experiencePreset").value, checkpoint: $("experienceCheckpoint").value,
         rounds: Number($("rounds").value), problems: Number($("problems").value), attempts: 8
@@ -1028,7 +1157,8 @@
         });
         conversation = [];
         $("chatFeed").replaceChildren();
-        $("chartState").textContent = "Aguardando resposta";
+        $("replyTag").textContent = "Aguardando primeira resposta";
+        $("replyHint").textContent = "rota e confiança da última resposta";
         logLine(`Modelo iniciado: ${result.model.checkpoint} (${result.model.device}).`, "status");
         await poll();
       } catch (error) {
@@ -1055,13 +1185,12 @@
       const content = result.response || "(sem texto gerado)";
       conversation.push({ role: "assistant", content });
       addBubble("assistant", content);
-      latestActivity = result.activity;
-      latestLayers = result.layers;
-      drawChart(latestActivity, latestLayers);
-      $("chartState").textContent = result.route === "transformer"
-        ? `${result.generated_tokens} tokens · ${latestLayers} camadas`
-        : `${result.route || "semântico"} · ${result.confidence ?? 0}`;
-      $("chartState").title = result.reason || "";
+      const route = result.route || "transformer";
+      $("replyTag").textContent = route === "transformer"
+        ? `transformer · ${result.generated_tokens || 0} tokens`
+        : `${route} · ${result.confidence ?? 0}`;
+      $("replyHint").textContent = result.reason || "";
+      $("replyHint").title = result.reason || "";
     }
     function renderSkills(skills) {
       const signature = JSON.stringify(skills);
@@ -1142,7 +1271,7 @@
       $("chatFeed").replaceChildren();
       sending = true;
       setChatBusy(true);
-      $("chartState").textContent = "Gerando atividade...";
+      $("replyTag").textContent = "Gerando...";
       try {
         const result = await request("/api/chat", {
           method: "POST",
@@ -1154,7 +1283,7 @@
         showReply(result);
       } catch (error) {
         showError(error.message);
-        $("chartState").textContent = "Falha na geração";
+        $("replyTag").textContent = "Falha na geração";
       } finally {
         sending = false;
         await poll();
@@ -1171,7 +1300,7 @@
       $("chatInput").value = "";
       sending = true;
       setChatBusy(true);
-      $("chartState").textContent = "Gerando atividade...";
+      $("replyTag").textContent = "Gerando...";
       try {
         const result = await request("/api/chat", {
           method: "POST",
@@ -1181,7 +1310,7 @@
       } catch (error) {
         showError(error.message);
         conversation.pop();
-        $("chartState").textContent = "Falha na geração";
+        $("replyTag").textContent = "Falha na geração";
       } finally {
         sending = false;
         await poll();
@@ -1280,60 +1409,6 @@
         setClassroomBusy(false);
         await poll();
       }
-    });
-    function drawChart(activity, layers) {
-      const canvas = $("activityChart");
-      const rect = canvas.getBoundingClientRect();
-      const ratio = window.devicePixelRatio || 1;
-      canvas.width = Math.max(1, Math.floor(rect.width * ratio));
-      canvas.height = Math.max(1, Math.floor(rect.height * ratio));
-      const ctx = canvas.getContext("2d");
-      ctx.scale(ratio, ratio);
-      const width = rect.width, height = rect.height;
-      ctx.clearRect(0, 0, width, height);
-      const left = 38, right = 10, top = 12, bottom = 25;
-      const plotWidth = width - left - right, plotHeight = height - top - bottom;
-      const values = activity.flat().filter(Number.isFinite);
-      const max = Math.max(.1, ...values) * 1.15;
-      ctx.font = "10px Segoe UI";
-      ctx.textAlign = "right";
-      ctx.textBaseline = "middle";
-      for (let tick = 0; tick <= 4; tick++) {
-        const y = top + plotHeight * tick / 4;
-        ctx.strokeStyle = "#29373b";
-        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(width - right, y); ctx.stroke();
-        ctx.fillStyle = "#73827f";
-        ctx.fillText((max * (1 - tick / 4)).toFixed(2), left - 7, y);
-      }
-      for (let layer = 0; layer < layers; layer++) {
-        ctx.strokeStyle = colors[layer % colors.length];
-        ctx.lineWidth = 1.7;
-        ctx.beginPath();
-        let started = false;
-        for (let index = 0; index < activity.length; index++) {
-          const value = activity[index][layer];
-          if (!Number.isFinite(value)) continue;
-          const x = left + (activity.length <= 1 ? .5 : index / (activity.length - 1)) * plotWidth;
-          const y = top + (1 - Math.min(1, value / max)) * plotHeight;
-          if (!started) { ctx.moveTo(x, y); started = true; }
-          else ctx.lineTo(x, y);
-        }
-        if (started) ctx.stroke();
-      }
-      const legend = $("chartLegend");
-      legend.replaceChildren();
-      for (let layer = 0; layer < layers; layer++) {
-        const item = document.createElement("span");
-        item.className = "legend-item";
-        const swatch = document.createElement("span");
-        swatch.className = "legend-swatch";
-        swatch.style.background = colors[layer % colors.length];
-        item.append(swatch, document.createTextNode(`Camada ${layer + 1}`));
-        legend.append(item);
-      }
-    }
-    window.addEventListener("resize", () => {
-      if (latestActivity.length) drawChart(latestActivity, latestLayers);
     });
     buildSuggestions();
     poll();
