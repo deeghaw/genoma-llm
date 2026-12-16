@@ -89,10 +89,16 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--novo", action="store_true",
                         help="começa do zero, ignorando o checkpoint salvo")
+    parser.add_argument("--checkpoint",
+                        help="checkpoint de entrada e saída (padrão: preset)")
+    parser.add_argument("--manter-corpo", action="store_true",
+                        help="continua o genoma guardado no checkpoint selecionado")
     parser.add_argument("--sem-prova", action="store_true",
                         help="pula a prova de raciocínio no fim")
     args = parser.parse_args()
     cfg = PRESETS[args.preset]
+    if args.manter_corpo and args.novo:
+        parser.error("--manter-corpo não pode ser combinado com --novo")
 
     forager = WikiForager(cache_dir=args.cache)
     text = forager.corpus_text()
@@ -142,17 +148,39 @@ def main() -> None:
     print(f"corpus tokenizado: {len(ids)} tokens "
           f"({len(text) / max(1, len(ids)):.2f} caracteres/token)")
 
+    import torch
+
+    ckpt_path = Path(args.checkpoint) if args.checkpoint else Path(
+        f"data/checkpoint-{args.preset}.pt")
+    saved_checkpoint = None
+    if ckpt_path.exists() and not args.novo:
+        saved_checkpoint = torch.load(ckpt_path, map_location="cpu",
+                                      weights_only=False)
+    if args.manter_corpo and saved_checkpoint is None:
+        parser.error(f"checkpoint não encontrado: {ckpt_path}")
+    if saved_checkpoint is not None:
+        saved_preset = saved_checkpoint.get("preset")
+        if saved_preset is None and ckpt_path.name.startswith("checkpoint-"):
+            candidate = ckpt_path.stem.removeprefix("checkpoint-")
+            saved_preset = candidate if candidate in PRESETS else None
+        if saved_preset is not None and saved_preset != args.preset:
+            parser.error(
+                f"o checkpoint pertence ao preset {saved_preset!r}, "
+                f"não {args.preset!r}"
+            )
+
     rng = random.Random(args.seed)
     genome_path = Path("data/genome-evoluido.json")
-    if genome_path.exists() and not args.novo:
+    if args.manter_corpo and saved_checkpoint is not None:
+        genome = saved_checkpoint["genome"]
+        print(f"genoma preservado do checkpoint {ckpt_path}")
+    elif genome_path.exists() and not args.novo:
         genome = json.loads(genome_path.read_text(encoding="utf-8"))["genome"]
         print("genoma evoluído carregado de data/genome-evoluido.json")
     else:
         genome = random_genome(rng)
     shape = develop(genome, cfg["budget_kib"], tokenizer.vocab_size)
     print(f"genoma -> {shape.describe()}")
-
-    import torch
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":
@@ -171,10 +199,9 @@ def main() -> None:
     # checkpoint (fora do git, em data/) guarda pesos, genoma e
     # quantos passos ela já estudou; só retoma se forma e tokenizer
     # forem os mesmos, senão avisa e começa limpa.
-    ckpt_path = Path(f"data/checkpoint-{args.preset}.pt")
     steps_done = 0
-    if ckpt_path.exists() and not args.novo:
-        saved = torch.load(ckpt_path, map_location=device, weights_only=False)
+    if saved_checkpoint is not None:
+        saved = saved_checkpoint
         same_shape = (saved.get("genome") == genome
                       and saved.get("vocab_size") == tokenizer.vocab_size)
         if same_shape and saved.get("tokenizer_chars") == trained_chars:
@@ -274,7 +301,7 @@ def main() -> None:
     torch.save({"model": model.state_dict(), "genome": genome,
                 "vocab_size": tokenizer.vocab_size,
                 "tokenizer_chars": trained_chars,
-                "steps_done": steps_done}, ckpt_path)
+                "steps_done": steps_done, "preset": args.preset}, ckpt_path)
     print(f"memória salva em {ckpt_path} ({steps_done} passos acumulados)")
 
     if not args.sem_prova:

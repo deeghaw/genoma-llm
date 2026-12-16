@@ -30,6 +30,10 @@ def main() -> None:
     parser.add_argument("--problemas", type=int, default=40)
     parser.add_argument("--tentativas", type=int, default=8)
     parser.add_argument("--preset", default="metade")
+    parser.add_argument("--checkpoint",
+                        help="checkpoint de origem (padrão: preset)")
+    parser.add_argument("--saida", default="data/checkpoint-experiencia.pt",
+                        help="checkpoint de saída")
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
 
@@ -38,8 +42,14 @@ def main() -> None:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":
         torch.cuda.set_per_process_memory_fraction(0.5, 0)
-    ckpt_path = Path(f"data/checkpoint-{args.preset}.pt")
+    ckpt_path = Path(args.checkpoint) if args.checkpoint else Path(
+        f"data/checkpoint-{args.preset}.pt")
     saved = torch.load(ckpt_path, map_location=device, weights_only=False)
+    if saved.get("preset") not in (None, args.preset):
+        parser.error(
+            f"o checkpoint pertence ao preset {saved['preset']!r}, "
+            f"não {args.preset!r}"
+        )
     genome = saved["genome"]
     tok_path = Path(f"data/tokenizer-{saved['vocab_size']}.json")
     tokenizer = BPETokenizer.load(tok_path)
@@ -132,16 +142,20 @@ def main() -> None:
               f"(loss final {loss.item():.3f})")
 
     probe("depois da experiência")
-    out = Path("data/checkpoint-experiencia.pt")
+    out = Path(args.saida)
+    out.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"model": model.state_dict(), "genome": genome,
                 "vocab_size": tokenizer.vocab_size,
                 "tokenizer_chars": saved.get("tokenizer_chars"),
                 "steps_done": saved.get("steps_done", 0),
+                "preset": args.preset,
                 "diario_experiencia": diary}, out)
     Path("data/diario-experiencia.json").write_text(
         json.dumps(diary, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"memória da experiência salva em {out} "
-          f"(checkpoint original intacto)")
+    note = ("checkpoint de origem atualizado"
+            if out.resolve() == ckpt_path.resolve()
+            else "checkpoint original intacto")
+    print(f"memória da experiência salva em {out} ({note})")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Genoma · Maria</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c1114;
+      --panel: #131b1f;
+      --panel-soft: #172126;
+      --line: #27353a;
+      --text: #e8f0ed;
+      --muted: #8c9c9b;
+      --mint: #a4e7c2;
+      --mint-dark: #19382e;
+      --coral: #ff9a7a;
+      --yellow: #e5c985;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 10% -15%, #1c332d 0, transparent 34rem),
+        var(--bg);
+      color: var(--text);
+      font: 14px/1.5 "Segoe UI", sans-serif;
+    }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .shell { max-width: 1440px; margin: auto; padding: 28px 32px 48px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 20px; margin-bottom: 30px;
+    }
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .mark {
+      display: grid; place-items: center; width: 42px; height: 42px;
+      border: 1px solid #47735f; border-radius: 13px; color: var(--mint);
+      background: linear-gradient(145deg, #1d382e, #13221e);
+      font-size: 15px; font-weight: 750; letter-spacing: -.05em;
+    }
+    .brand-title { font-size: 15px; font-weight: 650; letter-spacing: .01em; }
+    .brand-subtitle { color: var(--muted); font-size: 12px; }
+    .server-state {
+      display: inline-flex; align-items: center; gap: 8px; color: var(--muted);
+      border: 1px solid var(--line); background: #11191c; border-radius: 99px;
+      padding: 7px 12px; font-size: 12px;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #6a7a78; }
+    .dot.live { background: var(--mint); box-shadow: 0 0 10px #75d7a2; }
+    .eyebrow {
+      color: var(--mint); font-size: 10px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .16em;
+    }
+    h1 { margin: 8px 0; font-size: clamp(26px, 3vw, 36px); letter-spacing: -.04em; }
+    h2 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+    h3 { margin: 0; font-size: 13px; font-weight: 600; }
+    p { margin: 0; }
+    .intro {
+      display: flex; align-items: end; justify-content: space-between;
+      gap: 24px; margin-bottom: 22px;
+    }
+    .intro-copy { max-width: 660px; color: var(--muted); }
+    .intro-copy strong { color: var(--text); font-weight: 550; }
+    .grid { display: grid; gap: 16px; }
+    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+    .main-grid { grid-template-columns: minmax(0, 1.1fr) minmax(360px, .9fr); }
+    .panel, .stat {
+      border: 1px solid var(--line); background: linear-gradient(160deg, #151e22, #11181b);
+      border-radius: var(--radius);
+    }
+    .stat { min-height: 112px; padding: 17px 19px; }
+    .stat-label { color: var(--muted); font-size: 12px; }
+    .stat-value { margin-top: 9px; font-size: 25px; font-weight: 650; letter-spacing: -.04em; }
+    .stat-note { margin-top: 3px; color: #70827f; font-size: 11px; }
+    .panel { padding: 20px; }
+    .panel-head {
+      display: flex; align-items: start; justify-content: space-between;
+      gap: 16px; margin-bottom: 18px;
+    }
+    .panel-description { margin-top: 4px; color: var(--muted); font-size: 12px; }
+    .tag {
+      white-space: nowrap; border: 1px solid var(--line); border-radius: 99px;
+      padding: 4px 9px; color: var(--muted); font-size: 10px;
+    }
+    .tag.ready { color: var(--mint); border-color: #375448; background: #14251e; }
+    .controls-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .control {
+      display: flex; flex-direction: column; gap: 6px; min-width: 0;
+    }
+    .control label { color: #aab9b5; font-size: 11px; }
+    input, select, textarea {
+      width: 100%; color: var(--text); background: #0e1518;
+      border: 1px solid #2b3a3f; border-radius: 9px; padding: 9px 10px;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: #6aa987; }
+    .action-card {
+      border: 1px solid #27353a; border-radius: 12px; background: #11191c;
+      padding: 14px; margin-top: 12px;
+    }
+    .action-card:first-child { margin-top: 0; }
+    .action-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .action-top p { color: var(--muted); font-size: 11px; margin-top: 3px; }
+    .action-bottom { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-top: 12px; }
+    .action-bottom .controls-grid { flex: 1; }
+    .button {
+      display: inline-flex; justify-content: center; align-items: center; gap: 8px;
+      border: 1px solid #456b58; border-radius: 9px; color: #092018;
+      background: var(--mint); padding: 9px 13px; font-size: 12px;
+      font-weight: 700; transition: .15s ease;
+    }
+    .button:hover { background: #b7f1cf; transform: translateY(-1px); }
+    .button:disabled { cursor: not-allowed; opacity: .42; transform: none; }
+    .button.secondary { color: var(--text); border-color: #334247; background: #192327; }
+    .button.secondary:hover { background: #202e33; }
+    .button.danger { color: #ffb59c; border-color: #664338; background: #2a1c19; }
+    .button.small { padding: 7px 10px; }
+    .model-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; align-items: end; }
+    .pipeline {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+      color: var(--muted); margin: 14px 0 18px; font-size: 10px;
+    }
+    .pipeline span { color: var(--mint); border: 1px solid #294338; border-radius: 99px; padding: 4px 8px; }
+    .pipeline b { color: #4d615d; font-weight: 400; }
+    .chat-panel { display: flex; flex-direction: column; min-height: 460px; }
+    .chat-feed {
+      display: flex; flex: 1; flex-direction: column; gap: 12px;
+      min-height: 250px; max-height: 410px; overflow-y: auto;
+      padding: 4px 3px 14px;
+    }
+    .empty-chat { display: grid; place-content: center; flex: 1; text-align: center; color: var(--muted); }
+    .empty-chat .orb {
+      display: grid; place-items: center; width: 40px; height: 40px; margin: 0 auto 12px;
+      border: 1px solid #385546; border-radius: 50%; color: var(--mint); background: var(--mint-dark);
+    }
+    .bubble { max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 12px; padding: 10px 12px; }
+    .bubble.user { align-self: end; color: #e2eee8; border: 1px solid #32443d; background: #1a2822; }
+    .bubble.assistant { align-self: start; border: 1px solid #29383c; background: #192226; }
+    .bubble-label { color: var(--muted); font-size: 10px; margin-bottom: 4px; }
+    .chat-compose { display: grid; grid-template-columns: 1fr auto; gap: 9px; align-items: end; }
+    .chat-compose textarea { resize: vertical; min-height: 44px; max-height: 120px; }
+    .chat-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 14px; }
+    .chat-meta label { color: var(--muted); font-size: 11px; }
+    .chat-meta select { width: auto; min-width: 175px; padding: 6px 8px; font-size: 11px; }
+    .monitor { margin-top: 16px; }
+    .chart-wrap { height: 215px; position: relative; }
+    canvas { width: 100%; height: 100%; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 7px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; }
+    .legend-swatch { width: 8px; height: 8px; border-radius: 50%; }
+    .chart-note { color: #73827f; font-size: 10px; margin-top: 8px; }
+    .log-panel { margin-top: 16px; }
+    .log-box {
+      height: 220px; overflow: auto; border: 1px solid #253237; border-radius: 10px;
+      background: #0b1113; padding: 12px; color: #aec0b9;
+      font: 11px/1.6 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .log-line.status { color: var(--mint); }
+    .error-banner {
+      display: none; padding: 10px 12px; margin-bottom: 14px; border-radius: 9px;
+      border: 1px solid #764c3d; color: #ffc0a8; background: #2a1b17; font-size: 12px;
+    }
+    .error-banner.visible { display: block; }
+    .footnote { color: #6f7f7d; font-size: 10px; text-align: center; margin-top: 24px; }
+    @media (max-width: 900px) {
+      .shell { padding: 22px 18px 36px; }
+      .main-grid { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .shell { padding: 18px 12px 30px; }
+      header { margin-bottom: 22px; }
+      .intro { align-items: start; flex-direction: column; }
+      .stats { gap: 9px; }
+      .stat { min-height: 96px; padding: 13px; }
+      .stat-value { font-size: 21px; }
+      .panel { padding: 15px; }
+      .action-bottom { align-items: stretch; flex-direction: column; }
+      .action-bottom .button { width: 100%; }
+      .chat-compose { grid-template-columns: 1fr; }
+      .chat-compose .button { justify-self: end; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand">
+        <div class="mark">G·</div>
+        <div>
+          <div class="brand-title">Genoma <span style="color:var(--mint)">/</span> Maria</div>
+          <div class="brand-subtitle">laboratório de evolução e aprendizagem</div>
+        </div>
+      </div>
+      <div class="server-state"><span id="serverDot" class="dot live"></span><span id="serverLabel">Interface local ativa</span></div>
+    </header>
+
+    <div id="errorBanner" class="error-banner" role="alert"></div>
+    <section class="intro">
+      <div>
+        <div class="eyebrow">Organismo digital · ciclo experimental</div>
+        <h1>Um corpo. Aprendizado contínuo.</h1>
+        <p class="intro-copy">Selecione o corpo, ensine com o currículo, observe a evolução e acompanhe a experiência. <strong>Os checkpoints são explícitos:</strong> cada etapa parte do modelo escolhido e salva sua própria memória.</p>
+      </div>
+      <span id="jobTag" class="tag">Nenhuma tarefa</span>
+    </section>
+
+    <section class="grid stats" aria-label="Métricas do modelo">
+      <article class="stat">
+        <div class="stat-label">Neurônios ocultos estimados</div>
+        <div id="neuronCount" class="stat-value">—</div>
+        <div class="stat-note">largura residual + FFN por camada</div>
+      </article>
+      <article class="stat">
+        <div class="stat-label">Parâmetros treináveis</div>
+        <div id="parameterCount" class="stat-value">—</div>
+        <div id="modelShape" class="stat-note">Inicie um checkpoint para inspecionar</div>
+      </article>
+      <article class="stat">
+        <div class="stat-label">Corpo em execução</div>
+        <div id="checkpointName" class="stat-value" style="font-size:17px">Nenhum</div>
+        <div id="backendName" class="stat-note">Aguardando inicialização</div>
+      </article>
+      <article class="stat">
+        <div class="stat-label">Memórias disponíveis</div>
+        <div id="checkpointCount" class="stat-value">—</div>
+        <div class="stat-note">checkpoints locais em data/</div>
+      </article>
+    </section>
+
+    <section class="grid main-grid">
+      <div>
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Ciclo de desenvolvimento</h2>
+              <p class="panel-description">Comandos executados localmente; o log acompanha a saída real dos scripts.</p>
+            </div>
+            <span class="tag">1 processo por vez</span>
+          </div>
+          <div class="pipeline" aria-label="Fluxo de treinamento">
+            <span>Evoluir genoma</span><b>→</b><span>Currículo</span><b>→</b>
+            <span>Treino</span><b>→</b><span>Experiência</span><b>→</b><span>Diálogo</span>
+          </div>
+
+          <div class="action-card">
+            <div class="action-top"><div><h3>01 · Evolução do genoma</h3><p>Busca um corpo; o vencedor atualiza data/genome-evoluido.json.</p></div><span class="tag">CPU / GPU</span></div>
+            <div class="action-bottom">
+              <div class="controls-grid">
+                <div class="control"><label for="population">População</label><input id="population" type="number" min="2" max="16" value="6"></div>
+                <div class="control"><label for="generations">Gerações</label><input id="generations" type="number" min="1" max="10" value="3"></div>
+              </div>
+              <button class="button action-button" data-action="evolve">Iniciar evolução</button>
+            </div>
+          </div>
+
+          <div class="action-card">
+            <div class="action-top"><div><h3>02 · Gerar currículo</h3><p>Cria exercícios sintéticos para misturar ao corpus no treino.</p></div><span class="tag">curriculo.txt</span></div>
+            <div class="action-bottom">
+              <div class="controls-grid"><div class="control"><label for="exercises">Exercícios</label><input id="exercises" type="number" min="100" max="100000" value="20000"></div></div>
+              <button class="button action-button" data-action="curriculum">Gerar currículo</button>
+            </div>
+          </div>
+
+          <div class="action-card">
+            <div class="action-top"><div><h3>03 · Treinar / continuar corpo</h3><p>Retoma o checkpoint escolhido e preserva o genoma dele.</p></div><span class="tag">run_v4.py</span></div>
+            <div class="action-bottom">
+              <div class="controls-grid">
+                <div class="control"><label for="trainPreset">Preset</label><select id="trainPreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
+                <div class="control"><label for="trainCheckpoint">Checkpoint de origem</label><select id="trainCheckpoint" class="checkpoint-select"></select></div>
+              </div>
+              <button class="button action-button" data-action="train">Treinar corpo</button>
+            </div>
+          </div>
+
+          <div class="action-card">
+            <div class="action-top"><div><h3>04 · Aprender com experiência</h3><p>Treina apenas resoluções próprias verificadas; salva em checkpoint-experiencia.pt.</p></div><span class="tag">STaR</span></div>
+            <div class="action-bottom">
+              <div class="controls-grid">
+                <div class="control"><label for="experiencePreset">Preset do corpo</label><select id="experiencePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
+                <div class="control"><label for="experienceCheckpoint">Checkpoint de origem</label><select id="experienceCheckpoint" class="checkpoint-select"></select></div>
+                <div class="control"><label for="rounds">Rodadas</label><input id="rounds" type="number" min="1" max="20" value="5"></div>
+                <div class="control"><label for="problems">Problemas por rodada</label><input id="problems" type="number" min="1" max="500" value="40"></div>
+              </div>
+              <button class="button action-button" data-action="experience">Iniciar experiência</button>
+            </div>
+          </div>
+
+          <div class="action-card">
+            <div class="action-top"><div><h3>05 · Ensinar formato de diálogo</h3><p>Ajuste opcional para preparar a conversa com o usuário.</p></div><span class="tag">SFT sintético</span></div>
+            <div class="action-bottom">
+              <div class="controls-grid">
+                <div class="control"><label for="dialoguePreset">Preset do corpo</label><select id="dialoguePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
+                <div class="control"><label for="dialogueCheckpoint">Checkpoint de origem</label><select id="dialogueCheckpoint" class="checkpoint-select"></select></div>
+                <div class="control"><label for="dialogueSteps">Passos</label><input id="dialogueSteps" type="number" min="50" max="2000" value="400"></div>
+              </div>
+              <button class="button action-button" data-action="dialogue">Ensinar diálogo</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel monitor">
+          <div class="panel-head">
+            <div>
+              <h2>Atividade sináptica observada</h2>
+              <p class="panel-description">Atividade média por camada durante a geração da resposta mais recente.</p>
+            </div>
+            <span id="chartState" class="tag">Aguardando chat</span>
+          </div>
+          <div class="chart-wrap"><canvas id="activityChart" aria-label="Gráfico de atividade neural por camada"></canvas></div>
+          <div id="chartLegend" class="chart-legend"></div>
+          <p class="chart-note">Proxy experimental: média de |ativação| na saída de cada bloco, sobre o contexto processado a cada token gerado. Não representa medição direta dos pesos sinápticos.</p>
+        </article>
+
+        <article class="panel log-panel">
+          <div class="panel-head">
+            <div><h2>Saída dos scripts</h2><p class="panel-description">Mensagens e progresso recebidos do processo atual.</p></div>
+            <button id="stopButton" class="button danger small" disabled>Parar tarefa</button>
+          </div>
+          <div id="logBox" class="log-box" role="log" aria-live="polite"></div>
+        </article>
+      </div>
+
+      <div>
+        <article class="panel">
+          <div class="panel-head">
+            <div><h2>Inicializar o modelo</h2><p class="panel-description">Carregue pesos locais para monitorar e conversar.</p></div>
+            <span id="modelTag" class="tag">Desligado</span>
+          </div>
+          <div class="model-controls">
+            <div class="control"><label for="chatCheckpoint">Checkpoint para o chat</label><select id="chatCheckpoint" class="checkpoint-select"></select></div>
+            <button id="loadModelButton" class="button secondary">Iniciar modelo</button>
+          </div>
+        </article>
+
+        <article class="panel chat-panel" style="margin-top:16px">
+          <div class="panel-head">
+            <div><h2>Conversa com Maria</h2><p class="panel-description">Chat local, condicionado pela memória selecionada.</p></div>
+            <span class="tag">privado · localhost</span>
+          </div>
+          <div class="chat-meta">
+            <label for="maxTokens">Tamanho da resposta</label>
+            <select id="maxTokens"><option value="40">curta · 40 tokens</option><option value="80" selected>normal · 80 tokens</option><option value="120">longa · 120 tokens</option><option value="160">máxima · 160 tokens</option></select>
+          </div>
+          <div id="chatFeed" class="chat-feed">
+            <div class="empty-chat"><div class="orb">M</div><div>Inicie um checkpoint para abrir a conversa.</div></div>
+          </div>
+          <form id="chatForm" class="chat-compose">
+            <textarea id="chatInput" aria-label="Mensagem para Maria" placeholder="Escreva uma mensagem..." maxlength="1000" disabled></textarea>
+            <button id="sendButton" class="button" type="submit" disabled>Enviar</button>
+          </form>
+        </article>
+      </div>
+    </section>
+    <p class="footnote">Executado apenas neste computador · checkpoints e dados permanecem em data/ · a evolução altera o genoma, não o checkpoint já treinado.</p>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const numberFormat = new Intl.NumberFormat("pt-BR");
+    const colors = ["#9be5bd", "#81cbe0", "#e7c87d", "#e695be", "#a99be8", "#f08c69", "#8ec7a2", "#dbb2eb", "#c5d786", "#76a6dc", "#e6a164", "#85d1cb"];
+    let eventCursor = 0;
+    let conversation = [];
+    let modelReady = false;
+    let latestActivity = [];
+    let latestLayers = 0;
+    let sending = false;
+
+    function showError(message) {
+      const box = $("errorBanner");
+      box.textContent = message;
+      box.classList.add("visible");
+    }
+    function clearError() { $("errorBanner").classList.remove("visible"); }
+    async function request(url, options = {}) {
+      const response = await fetch(url, {
+        ...options,
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Falha HTTP ${response.status}`);
+      return data;
+    }
+    function logLine(text, kind = "") {
+      const box = $("logBox");
+      const row = document.createElement("div");
+      row.className = `log-line ${kind}`;
+      row.textContent = text;
+      box.appendChild(row);
+      while (box.childElementCount > 500) box.removeChild(box.firstChild);
+      box.scrollTop = box.scrollHeight;
+    }
+    function checkpointsToSelect(checkpoints) {
+      const selects = document.querySelectorAll(".checkpoint-select");
+      const previous = new Map(Array.from(selects, (select) => [select.id, select.value]));
+      for (const select of selects) {
+        select.replaceChildren();
+        if (!checkpoints.length) {
+          const option = new Option("Nenhum checkpoint", "");
+          select.add(option);
+          continue;
+        }
+        for (const item of checkpoints) {
+          const option = new Option(`${item.name} · ${(item.bytes / 1048576).toFixed(1)} MiB`, item.name);
+          select.add(option);
+        }
+        const preferred = previous.get(select.id);
+        if (preferred && checkpoints.some((item) => item.name === preferred)) select.value = preferred;
+        else if (checkpoints.some((item) => item.name === "checkpoint-metade.pt")) select.value = "checkpoint-metade.pt";
+      }
+    }
+    function renderStatus(status) {
+      checkpointsToSelect(status.checkpoints);
+      $("checkpointCount").textContent = numberFormat.format(status.checkpoints.length);
+      const model = status.model;
+      modelReady = Boolean(model);
+      const active = status.job && ["running", "stopping"].includes(status.job.status);
+      $("loadModelButton").disabled = Boolean(active);
+      $("chatInput").disabled = !modelReady || Boolean(active) || sending;
+      $("sendButton").disabled = $("chatInput").disabled || sending;
+      $("modelTag").textContent = model ? "Modelo ativo" : "Desligado";
+      $("modelTag").classList.toggle("ready", Boolean(model));
+      if (model) {
+        $("neuronCount").textContent = numberFormat.format(model.neurons);
+        $("parameterCount").textContent = numberFormat.format(model.parameters);
+        $("modelShape").textContent = `${model.layers} camadas · d_model ${model.width} · contexto ${model.context}`;
+        $("checkpointName").textContent = model.checkpoint.replace("checkpoint-", "").replace(".pt", "");
+        $("backendName").textContent = `${model.device.toUpperCase()} · vocabulário ${numberFormat.format(model.vocabulary)}`;
+      } else {
+        $("neuronCount").textContent = "—";
+        $("parameterCount").textContent = "—";
+        $("modelShape").textContent = "Inicie um checkpoint para inspecionar";
+        $("checkpointName").textContent = "Nenhum";
+        $("backendName").textContent = "Aguardando inicialização";
+      }
+      const job = status.job;
+      document.querySelectorAll(".action-button").forEach((button) => {
+        button.disabled = Boolean(active);
+      });
+      $("stopButton").disabled = !active;
+      $("jobTag").textContent = active ? `Executando · ${job.action}` : job && job.status === "failed" ? "Última tarefa falhou" : job && job.status === "completed" ? "Última tarefa concluída" : "Nenhuma tarefa";
+      $("jobTag").classList.toggle("ready", Boolean(job && job.status === "completed"));
+      $("serverLabel").textContent = "Interface local ativa";
+    }
+    async function poll() {
+      try {
+        const status = await request("/api/status");
+        renderStatus(status);
+        const result = await request(`/api/events?after=${eventCursor}`);
+        for (const event of result.events) {
+          eventCursor = Math.max(eventCursor, event.id);
+          logLine(event.text, event.kind);
+        }
+      } catch (error) {
+        $("serverDot").classList.remove("live");
+        $("serverLabel").textContent = "Sem conexão";
+        showError(error.message);
+      }
+    }
+    function formValues(action) {
+      if (action === "evolve") return { population: Number($("population").value), generations: Number($("generations").value), steps: 150 };
+      if (action === "curriculum") return { exercises: Number($("exercises").value) };
+      if (action === "train") return { preset: $("trainPreset").value, checkpoint: $("trainCheckpoint").value };
+      if (action === "experience") return {
+        preset: $("experiencePreset").value, checkpoint: $("experienceCheckpoint").value,
+        rounds: Number($("rounds").value), problems: Number($("problems").value), attempts: 8
+      };
+      return { preset: $("dialoguePreset").value, checkpoint: $("dialogueCheckpoint").value, steps: Number($("dialogueSteps").value) };
+    }
+    document.querySelectorAll(".action-button").forEach((button) => {
+      button.addEventListener("click", async () => {
+        clearError();
+        try {
+          const result = await request(`/api/action/${button.dataset.action}`, {
+            method: "POST", body: JSON.stringify(formValues(button.dataset.action))
+          });
+          logLine(`Tarefa ${result.job.action} iniciada.`, "status");
+          await poll();
+        } catch (error) { showError(error.message); }
+      });
+    });
+    for (const [checkpointId, presetId] of [
+      ["trainCheckpoint", "trainPreset"],
+      ["experienceCheckpoint", "experiencePreset"],
+      ["dialogueCheckpoint", "dialoguePreset"]
+    ]) {
+      $(checkpointId).addEventListener("change", (event) => {
+        const match = event.target.value.match(/^checkpoint-(leve|metade|crescimento)\.pt$/);
+        if (match) $(presetId).value = match[1];
+      });
+    }
+    $("stopButton").addEventListener("click", async () => {
+      clearError();
+      try { await request("/api/stop", { method: "POST", body: "{}" }); await poll(); }
+      catch (error) { showError(error.message); }
+    });
+    $("loadModelButton").addEventListener("click", async () => {
+      clearError();
+      try {
+        $("loadModelButton").disabled = true;
+        const result = await request("/api/model/start", {
+          method: "POST", body: JSON.stringify({ checkpoint: $("chatCheckpoint").value })
+        });
+        conversation = [];
+        $("chatFeed").replaceChildren();
+        $("chartState").textContent = "Aguardando resposta";
+        logLine(`Modelo iniciado: ${result.model.checkpoint} (${result.model.device}).`, "status");
+        await poll();
+      } catch (error) {
+        showError(error.message);
+        $("loadModelButton").disabled = false;
+      }
+    });
+    function addBubble(role, content) {
+      const feed = $("chatFeed");
+      const empty = feed.querySelector(".empty-chat");
+      if (empty) empty.remove();
+      const bubble = document.createElement("div");
+      bubble.className = `bubble ${role}`;
+      const label = document.createElement("div");
+      label.className = "bubble-label";
+      label.textContent = role === "user" ? "Você" : "Maria";
+      const text = document.createElement("div");
+      text.textContent = content;
+      bubble.append(label, text);
+      feed.appendChild(bubble);
+      feed.scrollTop = feed.scrollHeight;
+    }
+    $("chatForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const content = $("chatInput").value.trim();
+      if (!content || sending) return;
+      clearError();
+      conversation.push({ role: "user", content });
+      addBubble("user", content);
+      $("chatInput").value = "";
+      sending = true;
+      $("sendButton").disabled = true;
+      $("chatInput").disabled = true;
+      $("chartState").textContent = "Gerando atividade...";
+      try {
+        const result = await request("/api/chat", {
+          method: "POST",
+          body: JSON.stringify({ messages: conversation.slice(-8), max_tokens: Number($("maxTokens").value), temperature: 0.8 })
+        });
+        conversation.push({ role: "assistant", content: result.response });
+        addBubble("assistant", result.response || "(sem texto gerado)");
+        latestActivity = result.activity;
+        latestLayers = result.layers;
+        drawChart(latestActivity, latestLayers);
+        $("chartState").textContent = `${result.generated_tokens} tokens · ${latestLayers} camadas`;
+      } catch (error) {
+        showError(error.message);
+        conversation.pop();
+        $("chartState").textContent = "Falha na geração";
+      } finally {
+        sending = false;
+        await poll();
+        $("chatInput").focus();
+      }
+    });
+    $("chatInput").addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        $("chatForm").requestSubmit();
+      }
+    });
+    function drawChart(activity, layers) {
+      const canvas = $("activityChart");
+      const rect = canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.floor(rect.width * ratio));
+      canvas.height = Math.max(1, Math.floor(rect.height * ratio));
+      const ctx = canvas.getContext("2d");
+      ctx.scale(ratio, ratio);
+      const width = rect.width, height = rect.height;
+      ctx.clearRect(0, 0, width, height);
+      const left = 38, right = 10, top = 12, bottom = 25;
+      const plotWidth = width - left - right, plotHeight = height - top - bottom;
+      const values = activity.flat().filter(Number.isFinite);
+      const max = Math.max(.1, ...values) * 1.15;
+      ctx.font = "10px Segoe UI";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (let tick = 0; tick <= 4; tick++) {
+        const y = top + plotHeight * tick / 4;
+        ctx.strokeStyle = "#29373b";
+        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(width - right, y); ctx.stroke();
+        ctx.fillStyle = "#73827f";
+        ctx.fillText((max * (1 - tick / 4)).toFixed(2), left - 7, y);
+      }
+      for (let layer = 0; layer < layers; layer++) {
+        ctx.strokeStyle = colors[layer % colors.length];
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        let started = false;
+        for (let index = 0; index < activity.length; index++) {
+          const value = activity[index][layer];
+          if (!Number.isFinite(value)) continue;
+          const x = left + (activity.length <= 1 ? .5 : index / (activity.length - 1)) * plotWidth;
+          const y = top + (1 - Math.min(1, value / max)) * plotHeight;
+          if (!started) { ctx.moveTo(x, y); started = true; }
+          else ctx.lineTo(x, y);
+        }
+        if (started) ctx.stroke();
+      }
+      const legend = $("chartLegend");
+      legend.replaceChildren();
+      for (let layer = 0; layer < layers; layer++) {
+        const item = document.createElement("span");
+        item.className = "legend-item";
+        const swatch = document.createElement("span");
+        swatch.className = "legend-swatch";
+        swatch.style.background = colors[layer % colors.length];
+        item.append(swatch, document.createTextNode(`Camada ${layer + 1}`));
+        legend.append(item);
+      }
+    }
+    window.addEventListener("resize", () => {
+      if (latestActivity.length) drawChart(latestActivity, latestLayers);
+    });
+    poll();
+    window.setInterval(poll, 1800);
+  </script>
+</body>
+</html>

@@ -252,10 +252,32 @@ impresso junto.
 
 O corpo evolui: `py run_evolve.py` roda seleção sobre o genoma do
 transformer (população, crossover, mutação, elitismo), com fitness =
-loss de validação − 0,5 × nota da prova, e salva o vencedor em
+loss de validação − 1,5 × nota da prova por padrão, e salva o vencedor em
 `data/genome-evoluido.json` para o `run_v4.py` usar. A comparação é
 pareada (mesma prova para toda a geração) e com tokens por passo
 constantes entre contextos, para a seleção não premiar simplesmente
 quem leu mais. Leitura e raciocínio são medidos separados de propósito:
 crescer não é o mesmo que ficar mais inteligente, e o fitness precisa
 enxergar os dois.
+
+## Painel de treino, experiência e chat
+
+O estado operacional e o próximo fluxo estão em
+[GROWTH.md](GROWTH.md). Para executar o ciclo pela interface local:
+
+```powershell
+py run_ui.py
+```
+
+Abra `http://127.0.0.1:8765`. O painel aciona evolução, geração de currículo,
+treino V4, experiência STaR e ajuste de diálogo; também inicia checkpoints para
+chat local. É possível acompanhar a saída dos scripts, o total estimado de
+neurônios ocultos e o gráfico de ativações por camada durante as respostas.
+A métrica do gráfico é um proxy de atividade, não uma medição direta de pesos
+sinápticos.
+
+A interface permite escolher a origem de cada etapa. Treino continua o genoma
+do checkpoint selecionado (`--manter-corpo`), experiência e diálogo salvam
+checkpoints próprios, e tarefas de script são executadas uma por vez. A
+interface escuta apenas em `127.0.0.1`; os modelos e dados não são enviados a
+serviços externos.
