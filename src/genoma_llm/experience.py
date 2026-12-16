@@ -76,10 +76,19 @@ def make_task(rng: random.Random, difficulty: int = 1) -> Task:
     return Task(kind, prompt, str(max(a, b)), difficulty)
 
 
+FEW_SHOT = (
+    "Problema: quanto é 2 mais 3?\nResposta: 5\n"
+    "Problema: entre 4 e 7, qual é o maior?\nResposta: 7\n"
+    "Problema: 1, 3, 5, qual é o próximo?\nResposta: 7\n"
+)
+
+
 def extract_answer(text: str) -> str | None:
-    """Último número inteiro mencionado é a resposta final dela."""
-    numbers = re.findall(r"-?\d+", text)
-    return numbers[-1] if numbers else None
+    """Primeiro número da primeira linha: a resposta direta dela.
+    (Último número de um texto livre era ruído enciclopédico.)"""
+    first_line = text.split("\n")[0]
+    numbers = re.findall(r"-?\d+", first_line)
+    return numbers[0] if numbers else None
 
 
 def verify(task: Task, attempt: str) -> bool:

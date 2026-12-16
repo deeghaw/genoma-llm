@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from genoma_llm.bpe import BPETokenizer
-from genoma_llm.experience import adapt_difficulty, make_task, verify
+from genoma_llm.experience import FEW_SHOT, adapt_difficulty, make_task, verify
 from genoma_llm.reasoning import make_questions, score_questions
 from genoma_llm.transformer_genome import develop
 sys.path.insert(0, str(Path(__file__).parent))
@@ -81,7 +81,7 @@ def main() -> None:
         solved = 0
         model.eval()
         for task in tasks:
-            prompt_ids = tokenizer.encode(task.prompt)
+            prompt_ids = tokenizer.encode(FEW_SHOT + task.prompt)
             batch = torch.tensor([prompt_ids] * args.tentativas,
                                  device=device)
             with torch.no_grad():
@@ -94,11 +94,15 @@ def main() -> None:
             for row in batch.tolist():
                 attempt = tokenizer.decode(row[len(prompt_ids):])
                 if verify(task, attempt):
-                    found = task.prompt + attempt.split("\n")[0] + "\n"
+                    found = FEW_SHOT + task.prompt + attempt.split("\n")[0] + "\n"
                     break
             if found:
                 solved += 1
                 traces.append(found)
+        if round_no == 1:
+            print("  exemplos de tentativas dela:")
+            for task in tasks[:3]:
+                print(f"    {task.prompt!r} esperado {task.answer}")
         rate = solved / max(1, len(tasks))
         print(f"rodada {round_no}: dificuldade {difficulty}, resolveu "
               f"{solved}/{len(tasks)} ({rate:.0%}) com as próprias tentativas")
