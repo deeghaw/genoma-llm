@@ -24,6 +24,10 @@ class BPETokenizer:
     def vocab_size(self) -> int:
         return 256 + len(self.merges)
 
+    def token_bytes(self, token_id: int) -> bytes:
+        return self._bytes[token_id]
+
+
     @classmethod
     def train(cls, text: str, vocab_size: int = 4096, max_chars: int = 2_000_000) -> "BPETokenizer":
         # Treino por frequência de palavras: rápido mesmo em corpus grande.
@@ -104,3 +108,18 @@ class BPETokenizer:
     def load(cls, path: str | Path) -> "BPETokenizer":
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         return cls([tuple(pair) for pair in data["merges"]])
+
+def token_id_map(old: "BPETokenizer", new: "BPETokenizer") -> dict[int, int]:
+    """Mapa novo_id -> velho_id para tokens com os mesmos bytes.
+
+    Quando o acervo cresce e o BPE retreina, os ids mudam, mas muitos
+    tokens (todos os bytes e os merges frequentes) continuam existindo
+    com o mesmo significado. Este mapa permite transplantar as linhas
+    de embedding/head do checkpoint antigo para o tokenizer novo, em
+    vez de descartar a memória da criatura a cada biblioteca maior.
+    """
+    old_by_bytes = {old.token_bytes(i): i for i in range(old.vocab_size)}
+    return {i: old_by_bytes[new.token_bytes(i)]
+            for i in range(new.vocab_size)
+            if new.token_bytes(i) in old_by_bytes}
+

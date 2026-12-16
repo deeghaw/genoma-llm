@@ -18,8 +18,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
-from genoma_llm.bpe import BPETokenizer
-from genoma_llm.reasoning import make_questions, score_questions, should_retrain_tokenizer
+from genoma_llm.bpe import BPETokenizer, token_id_map
+from genoma_llm.reasoning import (make_questions, score_questions,
+                                  should_early_stop, should_retrain_tokenizer)
 from genoma_llm.transformer_genome import develop, random_genome
 from genoma_llm.wiki_forager import WikiForager
 
@@ -108,7 +109,12 @@ def main() -> None:
     else:
         if tok_path.exists():
             print("acervo cresceu: retreinando o tokenizer "
-                  "(checkpoint antigo não vale mais, os ids mudam)")
+                  "(a memória será transplantada pelos tokens iguais)")
+            # Guarda o tokenizer antigo: é a chave para transplantar
+            # embedding/head do checkpoint para os ids novos.
+            old_tok_path = tok_path.with_suffix(".old.json")
+            old_tok_path.write_text(tok_path.read_text(encoding="utf-8"),
+                                    encoding="utf-8")
         print("treinando tokenizer BPE no acervo...")
         tokenizer = BPETokenizer.train(text, vocab_size=cfg["vocab"])
         tok_path.parent.mkdir(parents=True, exist_ok=True)
@@ -149,13 +155,35 @@ def main() -> None:
     steps_done = 0
     if ckpt_path.exists() and not args.novo:
         saved = torch.load(ckpt_path, map_location=device, weights_only=False)
-        if (saved.get("genome") == genome
-                and saved.get("vocab_size") == tokenizer.vocab_size
-                and saved.get("tokenizer_chars") == trained_chars):
+        same_shape = (saved.get("genome") == genome
+                      and saved.get("vocab_size") == tokenizer.vocab_size)
+        if same_shape and saved.get("tokenizer_chars") == trained_chars:
             model.load_state_dict(saved["model"])
             steps_done = saved.get("steps_done", 0)
             print(f"memória retomada: ela já estudou {steps_done} passos "
                   f"antes; continua daí")
+        elif same_shape and tok_path.with_suffix(".old.json").exists():
+            # Tokenizer novo, ids novos — mas a Maria não esquece:
+            # copia o corpo inteiro e transplanta embedding/head das
+            # linhas cujo token tem os mesmos bytes nos dois BPEs.
+            old_tok = BPETokenizer.load(tok_path.with_suffix(".old.json"))
+            mapping = token_id_map(old_tok, tokenizer)
+            state = saved["model"]
+            with torch.no_grad():
+                for key in ("tok.weight", "head.weight"):
+                    fresh = model.state_dict()[key].clone()
+                    for new_id, old_id in mapping.items():
+                        fresh[new_id] = state[key][old_id]
+                    state[key] = fresh
+                fresh_bias = model.state_dict()["head.bias"].clone()
+                for new_id, old_id in mapping.items():
+                    fresh_bias[new_id] = state["head.bias"][old_id]
+                state["head.bias"] = fresh_bias
+            model.load_state_dict(state)
+            steps_done = saved.get("steps_done", 0)
+            print(f"memória transplantada pro tokenizer novo: "
+                  f"{len(mapping)}/{tokenizer.vocab_size} tokens "
+                  f"reconhecidos, {steps_done} passos de estudo preservados")
         else:
             print("checkpoint de outra forma/tokenizer ignorado; "
                   "começando do zero (use --novo para nem olhar)")
@@ -200,7 +228,7 @@ def main() -> None:
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
-        if step % max(1, cfg["steps"] // 10) == 0:
+        if step % max(1, cfg["steps"] // 30) == 0:
             val = evaluate()
             if val < best_val:
                 best_val, best_step = val, step
@@ -208,13 +236,17 @@ def main() -> None:
                               for k, v in model.state_dict().items()}
             print(f"  passo {step}/{cfg['steps']} loss treino {loss.item():.3f} "
                   f"validacao {val:.3f} ({time.time() - started:.0f}s)")
+            if should_early_stop(step, best_step, cfg["steps"] // 6):
+                print(f"  parada antecipada: validação não melhora desde "
+                      f"o passo {best_step}; não vai decorar o acervo")
+                break
 
     if best_state is not None:
         model.load_state_dict(best_state)
         print(f"melhor validacao {best_val:.3f} no passo {best_step}; "
               "memoria guarda esse estado (nao o sobreajustado)")
 
-    steps_done += cfg["steps"]
+    steps_done += best_step if best_state is not None else cfg["steps"]
     ckpt_path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"model": model.state_dict(), "genome": genome,
                 "vocab_size": tokenizer.vocab_size,
@@ -236,9 +268,10 @@ def main() -> None:
             return total / max(1, len(cont_ids))
 
         model.eval()
-        result = score_questions(make_questions(), logprob)
+        result = score_questions(make_questions(per_kind=50), logprob)
         print(f"\nprova de raciocínio: {result['acertos']}/{result['total']} "
-              f"({result['nota']:.0%}; chute entre 2 = 50%)")
+              f"({result['nota']:.0%}; chute entre 2 = 50%, "
+              f"p_chute={result['p_chute']:.3f})")
         for kind, note in result["por_tipo"].items():
             print(f"  {kind}: {note:.0%}")
 
