@@ -206,6 +206,12 @@ def main() -> None:
         print("genoma evoluído carregado de data/genome-evoluido.json")
     else:
         genome = random_genome(rng)
+    if (saved_checkpoint is not None
+            and saved_checkpoint.get("genome") != genome):
+        print("AVISO: o genoma do checkpoint difere do genoma que será "
+              "desenvolvido — a memória acumulada não será retomada. "
+              "Use --manter-corpo para continuar o corpo que já estudou, "
+              "ou ajuste data/genome-evoluido.json.")
     shape = develop(genome, cfg["budget_kib"], tokenizer.vocab_size)
     print(f"genoma -> {shape.describe()}")
 
