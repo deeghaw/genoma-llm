@@ -1,15 +1,17 @@
-"""Ensina a Maria a conversar: formato pergunta -> resposta curta.
+"""Ensina a Maria a conversar: SFT em diálogos sintéticos.
 
-Diagnóstico das sessões de experiência: ela escolhe bem entre duas
-continuações (prova ~55%), mas gerando livre não responde — nunca viu
-diálogo, só enciclopédia. Antes de aprender com a própria experiência,
-precisa aprender a FORMA de responder. Este treino curto (SFT) usa
-perguntas e respostas geradas por regra em formatos variados; a prova
-de raciocínio continua intocada.
+O treino cobre iniciar conversa (a Maria puxando assunto), cumprimentar,
+dizer o nome, explicar o que sabe fazer, manter alguns turnos, agradecer,
+despedir-se e responder problemas em formato de diálogo. A perda é
+calculada só nos turnos da Maria (os turnos do Usuário são máscara), com
+validação em conversas reservadas. A prova de raciocínio continua
+intocada.
 
-Uso: py run_dialogue.py [--passos 400]
+Uso: py run_dialogue.py [--passos 400] [--exemplos 4000]
 """
 import argparse
+import json
+import math
 import random
 import sys
 from pathlib import Path
@@ -18,24 +20,70 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 from genoma_llm.bpe import BPETokenizer
-from genoma_llm.experience import make_task
+from genoma_llm.dialogue import dialogue_examples
+from genoma_llm.dialogue import dialogue_text as _dialogue_text
 from genoma_llm.transformer_genome import develop
 from run_v4 import build_model
 
 
 def dialogue_text(rng: random.Random, count: int = 4000) -> str:
-    lines = []
-    for _ in range(count):
-        task = make_task(rng, difficulty=rng.choice([0, 0, 1]))
-        question = task.prompt.split("\n", 1)[0].strip()
-        lines.append(f"Usuário: {question}\nMaria: {task.answer}")
-    rng.shuffle(lines)
-    return "\n".join(lines) + "\n"
+    """Mantém o nome histórico usado nos testes e no currículo."""
+    return _dialogue_text(rng, count)
+
+
+def encode_with_mask(tokenizer: BPETokenizer, example: str) -> tuple[list[int], list[int]]:
+    """Tokeniza uma conversa e marca só os tokens da Maria para a perda."""
+    text = example.rstrip("\n") + "\n"
+    ids = tokenizer.encode(text)
+    labels = [-100] * len(ids)
+    raw_lines = text.splitlines(keepends=True)
+    spans: list[tuple[int, int]] = []
+    offset = 0
+    for line in raw_lines:
+        line_start = offset
+        line_bytes = line.encode("utf-8")
+        offset += len(line_bytes)
+        if line.startswith("Maria:"):
+            # Depois de "Maria:" (o espaço/continuação já conta como resposta).
+            spans.append((line_start + len(b"Maria:"), offset))
+    token_start = 0
+    for index, token in enumerate(ids):
+        token_len = len(tokenizer.token_bytes(token))
+        token_end = token_start + token_len
+        for start, end in spans:
+            if token_start >= start and token_end <= end:
+                labels[index] = token
+                break
+        token_start = token_end
+    return ids, labels
+
+
+def _collate(items, indices, context, pad_id=0):
+    import torch
+
+    xs, ys = [], []
+    for index in indices:
+        ids, labels = items[index]
+        ids = ids[:context]
+        labels = labels[:context]
+        xs.append(ids)
+        ys.append(labels)
+    max_len = max(len(seq) for seq in xs)
+    x = torch.full((len(xs), max_len), pad_id, dtype=torch.long)
+    y = torch.full((len(ys), max_len), -100, dtype=torch.long)
+    for row, (seq, lab) in enumerate(zip(xs, ys)):
+        x[row, :len(seq)] = torch.tensor(seq, dtype=torch.long)
+        y[row, :len(lab)] = torch.tensor(lab, dtype=torch.long)
+    return x[:, :-1], y[:, 1:]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--passos", type=int, default=400)
+    parser.add_argument("--exemplos", type=int, default=4000)
+    parser.add_argument("--batch", type=int, default=16)
+    parser.add_argument("--taxa", type=float, default=None,
+                        help="lr opcional (padrão: lr do corpo / 2)")
     parser.add_argument("--preset", default="metade")
     parser.add_argument("--checkpoint",
                         help="checkpoint de origem (padrão: preset)")
@@ -66,55 +114,137 @@ def main() -> None:
     print(f"Maria carregada: {shape.describe()} | backend {device}")
 
     rng = random.Random(args.seed)
-    text = dialogue_text(rng)
-    ids = torch.tensor(tokenizer.encode(text), dtype=torch.long)
-    print(f"diálogo de treino: {len(ids)} tokens")
-    gen = torch.Generator().manual_seed(args.seed)
-    batch_size = 16
-    context = min(shape.context, 128)
+    examples = dialogue_examples(rng, count=args.exemplos)
+    rng.shuffle(examples)
+    val_size = max(1, len(examples) // 10) if len(examples) >= 10 else 0
+    val_texts = examples[:val_size]
+    train_texts = examples[val_size:]
+    train_items = [encode_with_mask(tokenizer, text) for text in train_texts]
+    val_items = [encode_with_mask(tokenizer, text) for text in val_texts]
+    total_tokens = sum(len(ids) for ids, _ in train_items)
+    supervised = sum(sum(1 for label in labels if label != -100)
+                     for _, labels in train_items)
+    print(f"diálogo de treino: {len(train_texts)} conversas, "
+          f"{total_tokens} tokens ({supervised} supervisionados), "
+          f"validação {len(val_texts)}")
+    context = min(shape.context, 192)
 
-    def batch():
-        starts = torch.randint(0, len(ids) - context - 1, (batch_size,),
-                               generator=gen)
-        x = torch.stack([ids[s:s + context] for s in starts])
-        y = torch.stack([ids[s + 1:s + context + 1] for s in starts])
-        return x.to(device), y.to(device)
+    def val_loss():
+        if not val_items:
+            return float("nan")
+        model.eval()
+        losses = []
+        with torch.no_grad():
+            for start in range(0, len(val_items), args.batch):
+                x, y = _collate(val_items, list(range(start, min(
+                    len(val_items), start + args.batch))), context)
+                logits = model(x.to(device))
+                losses.append(torch.nn.functional.cross_entropy(
+                    logits.view(-1, logits.size(-1)), y.to(device).view(-1),
+                    ignore_index=-100).item())
+        model.train()
+        return sum(losses) / len(losses)
 
+    lr = args.taxa if args.taxa is not None else shape.learning_rate / 2
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    order: list[int] = []
+    cursor = 0
+    best_val = float("inf")
+    best_state = None
+    warmup = max(1, min(30, args.passos // 10))
     model.train()
-    optimizer = torch.optim.AdamW(model.parameters(),
-                                  lr=shape.learning_rate / 2, weight_decay=0.01)
     for step in range(1, args.passos + 1):
-        x, y = batch()
+        if args.passos <= 1:
+            lr_now = lr
+        elif step <= warmup:
+            lr_now = lr * step / warmup
+        else:
+            progress = (step - warmup) / max(1, args.passos - warmup)
+            lr_now = lr * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * progress)))
+        for group in optimizer.param_groups:
+            group["lr"] = lr_now
+        if cursor + args.batch > len(order):
+            order = list(range(len(train_items)))
+            rng.shuffle(order)
+            cursor = 0
+        batch_idx = order[cursor:cursor + args.batch]
+        cursor += args.batch
+        x, y = _collate(train_items, batch_idx, context)
+        x, y = x.to(device), y.to(device)
         logits = model(x)
         loss = torch.nn.functional.cross_entropy(
-            logits.view(-1, logits.size(-1)), y.view(-1))
+            logits.view(-1, logits.size(-1)), y.view(-1), ignore_index=-100)
         optimizer.zero_grad()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
-        if step % 50 == 0:
-            print(f"  passo {step}/{args.passos} loss {loss.item():.3f}")
+        check_every = max(25, args.passos // 8)
+        if step % check_every == 0 or step == args.passos:
+            val = val_loss()
+            if val == val and val < best_val:
+                best_val = val
+                best_state = {k: v.detach().cpu().clone()
+                              for k, v in model.state_dict().items()}
+            print(f"  passo {step}/{args.passos} loss {loss.item():.3f} "
+                  f"validação {val:.3f} lr {lr_now:.2e}")
+    if best_state is not None:
+        model.load_state_dict(best_state)
+        print(f"melhor validação de diálogo: {best_val:.3f}")
 
-    # Ela responde agora?
     model.eval()
-    for prompt in ["Usuário: Problema: quanto é 4 mais 5?\nMaria:",
-                   "Usuário: Problema: entre 3 e 8, qual é o maior?\nMaria:",
-                   "Usuário: Problema: 2, 4, 6, qual é o próximo?\nMaria:"]:
-        sample = tokenizer.encode(prompt)
-        with torch.no_grad():
-            for _ in range(12):
-                window = torch.tensor([sample[-shape.context:]], device=device)
-                nxt = model(window)[0, -1].argmax().item()
-                sample.append(nxt)
-        print("conversa:", tokenizer.decode(sample).replace("\n", " | "))
+
+    def reply(prompt: str, max_new: int = 32) -> str:
+        ids = tokenizer.encode(prompt)
+        generated: list[int] = []
+        for _ in range(max_new):
+            window = torch.tensor([(ids + generated)[-shape.context:]],
+                                  device=device)
+            with torch.no_grad():
+                nxt = int(model(window)[0, -1].argmax().item())
+            generated.append(nxt)
+            text = tokenizer.decode(generated)
+            if "\nUsuário:" in text or "\nMaria:" in text:
+                break
+        text = tokenizer.decode(generated)
+        for marker in ("\nUsuário:", "\nMaria:"):
+            if marker in text:
+                text = text.split(marker)[0]
+        return text.strip()
+
+    for prompt in [
+        "Maria:",
+        "Usuário: Oi!\nMaria:",
+        "Usuário: Qual é o seu nome?\nMaria:",
+        "Usuário: O que você sabe fazer?\nMaria:",
+        "Usuário: Quanto é 4 mais 5?\nMaria:",
+        "Usuário: Problema: quanto é 4 mais 5?\nMaria:",
+    ]:
+        print("conversa:", (prompt + reply(prompt)).replace("\n", " | "))
 
     out = Path(args.saida)
     out.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"model": model.state_dict(), "genome": genome,
-                "vocab_size": tokenizer.vocab_size,
-                "tokenizer_chars": saved.get("tokenizer_chars"),
-                "steps_done": saved.get("steps_done", 0),
-                "preset": args.preset}, out)
+    payload = {"model": model.state_dict(), "genome": genome,
+               "vocab_size": tokenizer.vocab_size,
+               "tokenizer_chars": saved.get("tokenizer_chars"),
+               "steps_done": saved.get("steps_done", 0),
+               "preset": args.preset,
+               "origem": str(ckpt_path),
+               "dialogo_passos": args.passos,
+               "dialogo_val_loss": best_val}
+    for key in ("diario_experiencia", "curriculo_repeticoes",
+                "dialogo_repeticoes"):
+        if key in saved:
+            payload[key] = saved[key]
+    torch.save(payload, out)
+    diary = {
+        "exemplos": len(examples),
+        "passos": args.passos,
+        "val_loss": best_val,
+        "checkpoint_origem": str(ckpt_path),
+        "seed": args.seed,
+    }
+    (out.parent / "diario-dialogo.json").write_text(
+        json.dumps(diary, ensure_ascii=False, indent=2), encoding="utf-8")
     note = ("checkpoint de origem atualizado"
             if out.resolve() == ckpt_path.resolve()
             else "checkpoint original intacto")

@@ -2,11 +2,15 @@
 
 Uso:
     py run_forage.py --categoria Biologia --limite 50   (alimenta o acervo)
+    py run_curriculum.py                                (gera aula + diálogos)
     py run_v4.py --preset leve                          (smoke test)
     py run_v4.py --preset metade                        (metade da máquina)
 
 O corpus vem de data/wiki/ (cache local, fora do git). O tokenizer BPE
-é treinado no próprio acervo e salvo em data/tokenizer.json.
+é treinado no próprio acervo e salvo em data/tokenizer-<vocab>.json.
+Currículo e diálogos sintéticos entram só no treino, misturados ao
+acervo; a validação continua Wikipedia pura e a prova de raciocínio
+continua intocada.
 """
 import argparse
 import json
@@ -19,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from genoma_llm.bpe import BPETokenizer, token_id_map
+from genoma_llm.corpus_cache import tokenize_corpus
 from genoma_llm.reasoning import (make_questions, score_questions,
                                   should_early_stop, should_retrain_tokenizer)
 from genoma_llm.transformer_genome import develop, random_genome
@@ -82,6 +87,27 @@ def build_model(shape, vocab_size):
     return GPT()
 
 
+def load_extra_training_ids(path: Path, tokenizer, corpus_chars: int,
+                            fraction: float, label: str, enabled: bool = True):
+    """Lê um arquivo didático (currículo/diálogo) e o repete até `fraction`."""
+    import torch
+
+    if not enabled or not path.exists():
+        return torch.empty(0, dtype=torch.int32), 0
+    text = path.read_text(encoding="utf-8")
+    if not text.strip():
+        return torch.empty(0, dtype=torch.int32), 0
+    repetitions = max(1, int(corpus_chars * fraction / max(1, len(text))))
+    from array import array
+
+    encoded = array("I", tokenizer.encode(text))
+    base = torch.frombuffer(encoded, dtype=torch.int32).clone()
+    ids = base.repeat(repetitions) if repetitions > 1 else base
+    print(f"{label} no treino: {len(text)} caracteres x{repetitions} "
+          f"({len(ids)} tokens)")
+    return ids, repetitions
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preset", choices=PRESETS, default="leve")
@@ -95,6 +121,8 @@ def main() -> None:
                         help="continua o genoma guardado no checkpoint selecionado")
     parser.add_argument("--sem-prova", action="store_true",
                         help="pula a prova de raciocínio no fim")
+    parser.add_argument("--sem-dialogo", action="store_true",
+                        help="não mistura data/dialogo.txt no treino")
     args = parser.parse_args()
     cfg = PRESETS[args.preset]
     if args.manter_corpo and args.novo:
@@ -107,7 +135,7 @@ def main() -> None:
               f"{forager.read_count} artigos). Forrageia mais primeiro:")
         print("  py run_forage.py --categoria Biologia --limite 50")
         return
-    print(f"acervo: {forager.read_count} artigos, {len(text)} caracteres")
+    print(f"acervo: {forager.read_count} textos, {len(text)} caracteres")
 
     tok_path = Path(f"data/tokenizer-{cfg['vocab']}.json")
     meta_path = Path(f"data/tokenizer-{cfg['vocab']}.meta.json")
@@ -134,17 +162,16 @@ def main() -> None:
         trained_chars = len(text)
         print(f"tokenizer pronto: vocab {tokenizer.vocab_size}")
 
-    ids = tokenizer.encode(text)
-    curriculo = Path("data/curriculo.txt")
-    aula_ids: list[int] = []
-    if curriculo.exists():
-        aula = curriculo.read_text(encoding="utf-8")
-        # Repete a aula até ~5% do acervo: ensino presente sem dominar.
-        # A aula entra SÓ no treino; a validação é Wikipedia pura,
-        # senão o loss de validação mede decoreba de exercício repetido.
-        repeticoes = max(1, int(len(text) * 0.05 / max(1, len(aula))))
-        aula_ids = tokenizer.encode(aula) * repeticoes
-        print(f"currículo no treino: {len(aula)} caracteres x{repeticoes}")
+    ids = tokenize_corpus(
+        text, tokenizer,
+        cache_path=Path(f"data/corpus-tokens-{cfg['vocab']}.pt"),
+        log=print,
+    )
+    aula_ids, aula_repeticoes = load_extra_training_ids(
+        Path("data/curriculo.txt"), tokenizer, len(text), 0.05, "currículo")
+    dialogo_ids, dialogo_repeticoes = load_extra_training_ids(
+        Path("data/dialogo.txt"), tokenizer, len(text), 0.03, "diálogo",
+        enabled=not args.sem_dialogo)
     print(f"corpus tokenizado: {len(ids)} tokens "
           f"({len(text) / max(1, len(ids)):.2f} caracteres/token)")
 
@@ -191,8 +218,13 @@ def main() -> None:
     torch.manual_seed(args.seed)
 
     split = int(len(ids) * 0.95)
-    train_ids = torch.tensor(ids[:split] + aula_ids, dtype=torch.long)
-    val_ids = torch.tensor(ids[split:], dtype=torch.long)
+    extras = [part for part in (aula_ids, dialogo_ids) if part.numel()]
+    if extras:
+        train_ids = torch.cat([ids[:split], *extras])
+    else:
+        train_ids = ids[:split].clone()
+    val_ids = ids[split:].clone()
+    del ids
     model = build_model(shape, tokenizer.vocab_size).to(device)
     print(f"parametros reais: {sum(p.numel() for p in model.parameters()):,}")
     # Memória: a criatura não recomeça do zero a cada rodada. O
@@ -246,7 +278,7 @@ def main() -> None:
                                (batch_size,), generator=gen)
         x = torch.stack([data[s:s + shape.context] for s in starts])
         y = torch.stack([data[s + 1:s + shape.context + 1] for s in starts])
-        return x.to(device), y.to(device)
+        return x.long().to(device), y.long().to(device)
 
     def evaluate():
         model.eval()
@@ -298,21 +330,35 @@ def main() -> None:
 
     steps_done += best_step if best_state is not None else cfg["steps"]
     ckpt_path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"model": model.state_dict(), "genome": genome,
-                "vocab_size": tokenizer.vocab_size,
-                "tokenizer_chars": trained_chars,
-                "steps_done": steps_done, "preset": args.preset}, ckpt_path)
+    payload = {
+        "model": model.state_dict(),
+        "genome": genome,
+        "vocab_size": tokenizer.vocab_size,
+        "tokenizer_chars": trained_chars,
+        "steps_done": steps_done,
+        "preset": args.preset,
+        "val_loss": best_val if best_state is not None else None,
+        "origem": str(ckpt_path) if saved_checkpoint is not None else "",
+        "curriculo_repeticoes": aula_repeticoes,
+        "dialogo_repeticoes": dialogo_repeticoes,
+    }
+    if saved_checkpoint is not None:
+        for key in ("diario_experiencia", "experiencia_formato",
+                    "dialogo_passos", "dialogo_val_loss"):
+            if key in saved_checkpoint:
+                payload[key] = saved_checkpoint[key]
+    torch.save(payload, ckpt_path)
     print(f"memória salva em {ckpt_path} ({steps_done} passos acumulados)")
 
     if not args.sem_prova:
         def logprob(prompt_text, continuation):
             prompt_ids = tokenizer.encode(prompt_text)
             cont_ids = tokenizer.encode(continuation)
-            ids = (prompt_ids + cont_ids)[-shape.context:]
+            ids_probe = (prompt_ids + cont_ids)[-shape.context:]
             with torch.no_grad():
-                logits = model(torch.tensor([ids], device=device))[0]
+                logits = model(torch.tensor([ids_probe], device=device))[0]
             logp = torch.nn.functional.log_softmax(logits.float(), dim=-1)
-            start = len(ids) - len(cont_ids)
+            start = len(ids_probe) - len(cont_ids)
             total = sum(logp[start - 1 + i, token].item()
                         for i, token in enumerate(cont_ids))
             return total / max(1, len(cont_ids))
@@ -328,16 +374,26 @@ def main() -> None:
             print(f"  {kind}: {note:.0%}")
 
     model.eval()
-    prompt = "A biologia é"
-    sample_ids = tokenizer.encode(prompt)
-    with torch.no_grad():
-        for _ in range(120):
-            window = torch.tensor([sample_ids[-shape.context:]], device=device)
-            next_logits = model(window)[0, -1] / 0.8
-            probs = torch.softmax(next_logits, dim=-1)
-            sample_ids.append(torch.multinomial(probs, 1).item())
+
+    def sample(prompt, max_new=120, temperature=0.8):
+        sample_ids = tokenizer.encode(prompt)
+        start = len(sample_ids)
+        with torch.no_grad():
+            for _ in range(max_new):
+                window = torch.tensor([sample_ids[-shape.context:]], device=device)
+                next_logits = model(window)[0, -1] / temperature
+                probs = torch.softmax(next_logits, dim=-1)
+                sample_ids.append(torch.multinomial(probs, 1).item())
+        return tokenizer.decode(sample_ids[start:])
+
     print("\namostra:")
-    print(tokenizer.decode(sample_ids))
+    print(tokenizer.decode(tokenizer.encode("A biologia é")) + sample("A biologia é"))
+    if aula_ids.numel() or dialogo_ids.numel() or (ckpt_path.name == "checkpoint-dialogo.pt"):
+        reply = sample("Usuário: Oi!\nMaria:", max_new=32, temperature=0.6)
+        for marker in ("\nUsuário:", "\nMaria:"):
+            if marker in reply:
+                reply = reply.split(marker)[0]
+        print(f"conversa: Usuário: Oi! | Maria:{reply}")
 
 
 if __name__ == "__main__":

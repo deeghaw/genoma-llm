@@ -47,7 +47,7 @@ def main() -> None:
         min_chars=args.min_caracteres,
         sample_every=args.amostrar_a_cada,
     )
-    total = len(forager.corpus_text())
+    total = forager.total_chars + 2 * max(0, forager.read_count - 1)
     print(f"importados {imported} artigos novos ({chars} caracteres)")
     print(f"acervo agora: {forager.read_count} artigos, {total} caracteres")
 

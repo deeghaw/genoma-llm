@@ -4,10 +4,11 @@
 > criasse um **algoritmo-DNA**: um genoma pequeno que se multiplica e se
 > desdobra numa rede do tamanho da memória disponível na máquina?
 
-Este repositório é o teste mínimo dessa ideia. Não é uma LLM de verdade —
-é um experimento de viabilidade, pequeno o bastante para rodar em Python
-puro, sem nenhuma dependência, e honesto o bastante para mostrar onde a
-ideia quebra.
+Este repositório é um experimento de viabilidade: um genoma minúsculo
+define o desenvolvimento de uma rede neural, e o ambiente (texto,
+currículo, experiência e conversa) ensina o que ela deve aprender.
+Funciona em Python puro nas versões iniciais e usa NumPy/PyTorch na
+evolução do projeto.
 
 ## A ideia
 
@@ -16,268 +17,286 @@ e ligações, e o treino só ajusta os pesos dentro dessa forma.
 
 O DNA não funciona assim. Ele não guarda o mapa de cada neurônio — guarda
 um **programa de desenvolvimento**: divide, diferencia, conecta, poda.
-Genoma pequeno, organismo gigante.
-
-Aqui, o equivalente é:
+Genoma pequeno, organismo grande.
 
 | Biologia | genoma-llm |
 |---|---|
-| Genoma (genótipo) | 12 genes em float32 = **48 bytes** |
+| Genoma (genótipo) | 12 genes em float32 = **48 bytes** (ou CPPN na v3+) |
 | Desenvolvimento | `develop(genoma, orçamento)` desdobra o genoma numa arquitetura |
-| Organismo (fenótipo) | Rede neural de caracteres que ocupa o orçamento de memória |
-| Diferenciação celular | Cada neurônio "nasce" tanh, relu ou sigmoid, conforme os genes |
+| Organismo (fenótipo) | Rede neural que ocupa o orçamento de memória |
+| Diferenciação celular | Cada neurônio nasce tanh, relu ou sigmoid, conforme os genes |
 | Conexões locais | Gene de localidade: vizinhos próximos conectam mais |
 | Apoptose / poda | Weight decay genético + máscara esparsa regenerável |
-| Mutação e seleção | Algoritmo genético sobre o genoma, fitness = loss de validação |
-| Ambiente | Corpus de texto; o genoma define *como* aprender, os dados ensinam *o quê* |
+| Mutação e seleção | Algoritmo genético sobre o genoma; fitness = loss de validação (e prova na V4) |
+| Ambiente | Acervo de textos, currículo e experiência; o genoma define *como* aprender, os dados ensinam *o quê* |
 
 O mesmo genoma, com mais memória, vira uma rede maior — igual ao mesmo
-DNA gerando um organismo maior quando há recurso. A pergunta do
-experimento é se essa rede maior é também **melhor**.
+DNA gerando um organismo maior quando há recurso.
 
-## Como rodar
+## Estado atual (V4 — Maria)
 
-```bash
-python3 run_experiment.py --quick    # v1 curta (~1 min), Python puro
-python3 run_experiment.py            # v1 completa (alguns minutos)
-python3 run_experiment_v2.py --quick # v2 curta (requer numpy)
-python3 run_experiment_v2.py         # v2 completa (~8 min)
-python3 -m unittest discover -s tests -v
-```
+A criatura ganhou nome: **Maria**. O foco agora é desenvolver, treinar e
+acumular experiência **no mesmo corpo**, mantendo mudanças de genoma
+explícitas. Os dados locais ficam em `data/`, ignorados pelo Git.
 
-A v1 não precisa de `pip install`, GPU nem internet. A v2 usa numpy.
-Python 3.10+.
+Estado local verificado em 2026-12-16:
 
-## Rodar na sua máquina (preset local, 50% do desempenho)
+- **Acervo** (`data/wiki/`): 99.654 textos, ~661,8 milhões de caracteres
+  lidos pelo `corpus_text()` (99.616 artigos legados da Wikipedia em
+  português + 23 livros de domínio público do Project Gutenberg + 15
+  artigos curados da Wikipedia). Cada item novo tem fonte, data, licença
+  e (quando houver) autor registrados em `data/wiki/manifest.jsonl`.
+- **Tokenizer**: BPE byte-level de vocabulário 4.096 treinado em
+  653.219.570 caracteres; o acervo cresceu ~1,3% desde então, abaixo do
+  limiar de retreinamento automático (50%).
+- **Corpo principal** (`data/checkpoint-metade.pt`): genoma próprio,
+  4.096 tokens, **5.900 passos acumulados**, 16.568.827 parâmetros no
+  `state_dict`; forma reconstruída com 3 camadas, `d_model=640`, 10
+  cabeças, contexto 512, FFN 1.577 e ~6.651 neurônios ocultos estimados.
+- **Genoma evoluído** (`data/genome-evoluido.json`): fitness 5,1398, mas
+  seu genoma **não corresponde** ao genoma guardado no checkpoint. Não
+  trate esse candidato como se já fosse o corpo treinado.
+- **Checkpoints derivados**: `data/checkpoint-experiencia.pt` e
+  `data/checkpoint-dialogo.pt` existem para o mesmo genoma/vocabulário;
+  o diário antigo de experiência tem 20 rodadas (todas na dificuldade 0,
+  com 7–33 acertos em 100).
+- **Prova de raciocínio** (`src/genoma_llm/reasoning.py`): 200 questões
+  geradas por regra, semente nova a cada rodada, sempre fora do treino.
 
-Windows, no PowerShell, dentro da pasta clonada:
+## Rodar e testar
+
+Requisitos: Python 3.10+; PyTorch com CUDA é opcional (a V4 usa GPU se
+disponível e cai para CPU). NumPy é usado nas versões 2.x.
 
 ```powershell
-git pull
 py -m pip install numpy
-py run_local.py --preset leve --device cpu   # teste de fumaça, CPU
-```
-
-Para usar a GPU NVIDIA (RTX série 50 exige PyTorch com CUDA 12.8):
-
-```powershell
 py -m pip install torch --index-url https://download.pytorch.org/whl/cu128
-py -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
-py run_local.py --preset metade
+py -m unittest discover -s tests -v
 ```
 
-O preset `metade` usa **metade das threads da CPU** e **metade da VRAM**,
-corpus de 1,2 milhão de caracteres, evolução com fitness em três
-orçamentos (64 + 256 + 1024 KiB — a correção da v2.1, depois que a
-replicação da v2 com outra semente não repetiu o resultado e a primeira
-rodada em GPU colapsou a partir de 1 MiB), lr escalado por orçamento,
-cosine decay e grad clipping e escala de 16 KiB até
-**4 MiB em CPU** ou **16 MiB em GPU**. Sem PyTorch/CUDA, cai para
-CPU/numpy automaticamente. A semente padrão é a 1, justamente a que
-quebrou na v2. Resultados em `RESULTS_LOCAL.md` (fora do git). A rodada do preset
-`metade` numa RTX 5060 (semente 1) deu **5/5**: escala monotônica de
-16 KiB a 16 MiB e vitória sobre a baseline em todos os orçamentos —
-detalhes em [RESULTS_LOCAL_RTX5060.md](RESULTS_LOCAL_RTX5060.md).
-
-## v2 — corpus maior, contexto longo, treino longo
-
-A v1 saturou: com ~3 mil caracteres de corpus e contexto de até 6
-caracteres, qualquer rede parava no mesmo loss, tivesse ela 4 ou 64 KiB.
-A v2 corrige os gargalos sem mudar a ideia:
-
-- **Corpus ~130x maior**: português sintético gerado por gramática
-  (`src/genoma_llm/corpus_v2.py`), ~400 mil caracteres de treino e 40 mil
-  de validação de outra semente — combinações nunca vistas, mesma
-  gramática. Parágrafos têm protagonista, cidade, tema e fatos que
-  voltam depois, para memória extra ter o que aprender.
-- **Contexto longo no genoma**: o gene de contexto agora decodifica para
-  16–64 caracteres (na v1 eram 3–6, o que limitava qualquer rede).
-- **Treino de verdade**: numpy com Adam e batches, 2.500 passos por rede,
-  orçamentos de 16 KiB a 512 KiB, baseline fixa mais forte (contexto 24,
-  duas camadas densas).
-- Mesmos 12 genes, mesmo genoma de 48 bytes, mesma pergunta: **o mesmo
-  genoma, com mais memória, vira uma rede melhor?**
-
-Resultados em [RESULTS_V2.md](RESULTS_V2.md). Limitação nova e óbvia: o
-corpus é sintético — ele prova (ou refuta) a escala dentro daquela
-gramática, não em português real. O passo seguinte seria corpus real
-grande, que exige download e licença limpa.
-
-## O que o experimento mede
-
-Três perguntas, três medições (resultados em [RESULTS.md](RESULTS.md)):
-
-1. **Aprende?** Um genoma de 48 bytes gera uma rede que prevê texto
-   melhor que o acaso (`ln(vocab)`)?
-2. **Escala?** O *mesmo* genoma evoluído, desenvolvido com 4 KiB, 16 KiB
-   e 64 KiB de orçamento, melhora conforme a memória cresce?
-3. **Bate o desenho à mão?** Com o mesmo orçamento, o genoma evoluído
-   vence uma arquitetura fixa clássica (contexto 4, embedding 8, uma
-   camada densa de tanh) e um genoma aleatório não evoluído?
-
-A tarefa é prever o próximo caractere num corpus pequeno em português
-(`data/corpus.txt`, ~3 mil caracteres). O orçamento conta parâmetros em
-float32 — embeddings, pesos não-nulos, vieses e saída. A máscara de
-conexões não entra na conta porque ela é **regenerável** a partir do
-genoma e das posições das células, igual ao corpo não guardar a planta
-de cada célula.
-
-## Estrutura
-
-```
-src/genoma_llm/
-  genome.py      # os 12 genes, mutação, recombinação
-  develop.py     # genoma + orçamento -> arquitetura (o "desdobramento")
-  model.py       # a rede desenvolvida (embedding + MLP esparso, backprop)
-  data.py        # corpus e amostras de próximo caractere
-  experiment.py  # evolução do genoma + teste de escala + veredito
-data/corpus.txt  # texto de treino/validação
-tests/           # orçamento respeitado, crescimento, determinismo, aprendizado
-run_experiment.py
-RESULTS.md       # saída da última execução completa
-```
-
-## Limitações (leia antes de empolgar)
-
-- **Não é um transformer.** É um MLP de caracteres com contexto curto.
-  A ideia testada é o *desenvolvimento* da arquitetura, não o mecanismo
-  de atenção.
-- **O orçamento é teórico.** Conta parâmetros float32; o Python por baixo
-  gasta muito mais memória que isso. Num sistema sério, os pesos
-  esparsos viveriam num formato compacto de verdade.
-- **Os genes foram desenhados à mão.** O espaço de genomas possíveis é
-  uma escolha humana — a evolução só navega dentro dele. Um genoma
-  "de verdade" codificaria regras mais primitivas (tipo autômato
-  celular) e deixaria a estrutura emergir mais livremente.
-- **Corpus minúsculo, treino curto.** Diferenças de loss na casa dos
-  centésimos podem ser ruído. O sinal que importa é a *tendência* com
-  o orçamento, não o terceiro decimal.
-- **Encher memória não é inteligência.** Sem seleção, poda e dados,
-  multiplicar neurônio é só uma fork bomb com autoestima. O experimento
-  inclui os três freios de propósito.
-
-## Próximos passos possíveis
-
-1. **Genoma que gera pesos, não só forma** — uma redezinha (CPPN, estilo
-   HyperNEAT) que recebe a posição de dois neurônios e devolve o peso da
-   conexão. Aí o fenótipo inteiro nasce do genoma, não só o esqueleto.
-2. **Blocos de transformer gerados por gene** — profundidade, cabeças de
-   atenção e largura como genes; desenvolvimento monta o transformer do
-   tamanho do orçamento.
-3. **Apoptose de verdade durante o treino** — neurônios pouco usados
-   morrem e liberam orçamento para os vizinhos crescerem.
-4. **Corpus real + orçamentos de MB/GB** — a v2 fez corpus maior e treino
-   longo em numpy; falta texto real (licença limpa) e escala onde a
-   hipótese realmente vive ou morre.
-5. **Fitness por byte e por segundo** — selecionar genomas que aprendem
-   melhor *por unidade de recurso*, não só melhor em absoluto.
-
-## v3 — o genoma gera os pesos (CPPN)
-
-Nas v1/v2 o genoma definia a forma e os pesos nasciam aleatórios. Na v3
-o genoma é uma CPPN de 253 pesos (**1.012 bytes**) que recebe as
-coordenadas de cada conexão e devolve o peso dela — o fenótipo inteiro
-(embeddings, pesos, vieses, saída) nasce do genoma, em qualquer
-orçamento, com ruído de desenvolvimento determinístico para quebrar a
-simetria dos pesos vizinhos.
+As versões históricas continuam reproduzíveis:
 
 ```powershell
-py run_v3.py --preset leve     # CPU, ~1 min
-py run_v3.py --preset metade   # GPU, evolução maior, até 16 MiB
+py run_experiment.py --quick        # v1 curta (~1 min), Python puro
+py run_experiment.py                # v1 completa
+py run_local.py --preset leve --device cpu
+py run_local.py --preset metade     # requer numpy/PyTorch
+py run_experiment_v2.py --quick     # v2 curta (requer numpy)
+py run_experiment_v2.py             # v2 completa
+py run_v3.py --preset leve          # v3: genoma CPPN gera pesos
+py run_v3.py --preset metade        # v3 na GPU, evolução maior
 ```
 
-Compara três origens de peso na mesma arquitetura: init aleatório +
-treino, CPPN puro sem treino e CPPN-init + treino. Resultado do preset
-leve em [RESULTS_V3.md](RESULTS_V3.md) e do preset `metade` numa RTX
-5060 em [RESULTS_V3_RTX5060.md](RESULTS_V3_RTX5060.md): CPPN puro perde
-feio para o acaso e piora ao crescer; CPPN-init vence o init aleatório
-de 64 KiB a 4 MiB por margens pequenas, mas perde em 16 MiB. Nesta
-escala, o genoma bom define a forma e o gradiente escreve os pesos.
+## V4 — acervo, treino, experiência e diálogo
 
-## Licença
+### 1. Acervo de fontes confiáveis
 
-MIT.
-
-
-## V4 (em construção) — Maria forrageia a Wikipedia
-
-A criatura ganhou nome: **Maria**, batizada pela namorada do Rodrigo.
-
-A criatura ganha ambiente: acesso **somente leitura e direcionado** à
-Wikipedia em português, via API pública. O repositório guarda o genoma
-e o forrageador; o conhecimento fica na Wikipedia e o cache de leitura
-em `data/wiki/` na máquina de quem roda (fora do git), com
-`manifest.jsonl` registrando fonte, data e licença (CC BY-SA) de cada
-artigo lido. Nada de salvar o conhecimento da humanidade no repo.
+O forrageador lê somente fontes públicas e licenciadas, guarda o cache
+local em `data/wiki/` e registra procedência em `manifest.jsonl`. Nada
+disso é versionado no Git.
 
 ```powershell
 py run_forage.py --busca fotossintese --limite 5
 py run_forage.py --categoria Biologia --limite 20
+py run_forage.py --titulos "Lógica; Estatística; DNA" --limite 3
+py run_forage.py --curriculo --limite 5
+py run_forage.py --curadoria --limite 40      # destaques + títulos fundamentais
+py run_forage.py --gutenberg --limite 5       # Project Gutenberg em português
+py run_forage.py --fonte wikibooks --titulos "Filosofia" --limite 1
+py run_forage.py --arquivo livro.txt --titulo "Meu livro" --licenca "CC BY 4.0"
+py run_dump.py                                # dump oficial da Wikipedia PT
 ```
 
-Fase 2 pronta: tokenizer BPE byte-level treinado no próprio acervo e
-transformer definido pelo genoma (profundidade, cabeças, contexto e
-FFN nos genes; d_model resolvido para caber no orçamento).
+- Projetos Wikimedia suportados: Wikipedia, Wikisource e Wikilivros em
+  português (`--fonte`); a API usa pausa educada, retry com backoff e
+  respeita HTTP 429.
+- O catálogo curado fica em `src/genoma_llm/catalog.py` e inclui
+  categorias, títulos fundamentais e 23 livros do Project Gutenberg.
+- Livros do Gutenberg entram pelo importador local (`src/genoma_llm/sources.py`),
+  que remove o cabeçalho/rodapé legal e registra autor, URL e licença de
+  domínio público. Em ambientes com certificado SSL local problemático,
+  o download usa `curl` como alternativa.
+- `--arquivo` exige título e licença declarada; o texto entra como
+  `source="local"` no mesmo manifest.
+
+### 2. Currículo de raciocínio e diálogos
 
 ```powershell
-py run_v4.py --preset leve    # smoke test no acervo atual
-py run_v4.py --preset metade  # 64 MiB de orçamento, metade da VRAM
+py run_curriculum.py
+# opcional: --exercicios 20000 --dialogos 4000 --seed 99
+#           --saida data/curriculo.txt --saida-dialogo data/dialogo.txt
 ```
 
-Para encher a biblioteca sem engasgar na API, há o importador do dump
-oficial offline da Wikipedia PT (baixa uma vez, importa em streaming
-para o mesmo acervo/manifest, sem reler o que já foi lido):
+- `data/curriculo.txt`: exercícios com passo a passo em 12 tipos
+  (adição/subtração por decomposição, multiplicação distributiva, divisão
+  verificada, parênteses/ordem de operações, duas e três etapas,
+  sequência aritmética e geométrica, comparação justificada, porcentagem
+  simples e silogismo).
+- `data/dialogo.txt`: conversas sintéticas variadas em pt-BR para o
+  formato de chat: abertura da Maria, cumprimentos, identidade,
+  capacidades, estado emocional, aprendizagem, troca de nomes,
+  agradecimento, despedida, múltiplos turnos, explicações passo a passo
+  e tarefas no formato `Usuário: Problema: ... / Maria: ...`.
+- O currículo e os diálogos entram **somente no treino** (5% e 3% do
+  volume de caracteres do acervo, repetidos até a proporção); a validação
+  continua sendo Wikipedia pura e a prova de raciocínio nunca é usada no
+  treino.
+
+### 3. Treino V4
 
 ```powershell
-py run_dump.py   # ~2,6 GiB uma vez; importa 50 milhões de caracteres
+py run_v4.py --preset leve                       # smoke test
+py run_v4.py --preset metade                     # metade da VRAM/threads
+py run_v4.py --preset metade --checkpoint data/checkpoint-metade.pt --manter-corpo
+py run_v4.py --preset metade --sem-dialogo       # sem misturar diálogos
+py run_v4.py --preset metade --sem-prova         # pula a prova final
+py run_v4.py --preset metade --novo              # ignora checkpoint salvo
 ```
 
-A criatura tem memória: cada rodada salva checkpoint em
-`data/checkpoint-<preset>.pt` (fora do git) e a próxima continua de
-onde parou, em vez de recomeçar do zero; `--novo` apaga esse passado.
-O checkpoint guarda o melhor ponto de validação (não o estado
-sobreajustado) e a parada antecipada corta o treino quando a validação
-para de melhorar. Se o acervo crescer 50% desde o treino do tokenizer,
-ele retreina sozinho e a memória é transplantada para o vocabulário
-novo pelos tokens com os mesmos bytes — ela troca de vocabulário sem
-esquecer a infância. (Trocar de corpo, via genoma evoluído novo, ainda
-recomeça os pesos: é troca de geração.)
+- O corpus é tokenizado em blocos com cache em disco
+  (`data/corpus-tokens-<vocab>.pt` + `.meta.json`, selado por tamanho do
+  acervo e fingerprint do tokenizer); enquanto nada mudar, o treino carrega
+  o cache direto em vez de retokenizar centenas de milhões de caracteres.
+- O checkpoint guarda pesos, genoma, passos acumulados, `tokenizer_chars`,
+  `val_loss`, origem e repetições de currículo/diálogo. A próxima rodada
+  retoma de onde parou se genoma e tokenizer forem compatíveis.
+- Se o acervo crescer 50% além do último treino do tokenizer, ele é
+  retreinado e o embedding/head do checkpoint são transplantados pelos
+  tokens com os mesmos bytes (o tokenizer antigo fica em
+  `data/tokenizer-<vocab>.old.json`).
+- O melhor ponto de validação é preservado (não o estado sobreajustado),
+  com parada antecipada. No fim roda a prova de raciocínio de 200 questões
+  (50% é chute entre duas alternativas) e imprime uma amostra de texto e
+  de conversa.
 
-No fim de cada rodada ela faz uma prova de raciocínio de 200 questões
-geradas por regra, com semente nova a cada rodada (aritmética,
-sequência, comparação, silogismo e problemas de duas etapas; nunca
-entra no treino): nota é a fração em que ela prefere a continuação
-certa à errada — 50% é chute entre duas, e o p-valor contra o chute é
-impresso junto.
+### 4. Experiência própria (STaR)
 
-O corpo evolui: `py run_evolve.py` roda seleção sobre o genoma do
-transformer (população, crossover, mutação, elitismo), com fitness =
-loss de validação − 1,5 × nota da prova por padrão, e salva o vencedor em
-`data/genome-evoluido.json` para o `run_v4.py` usar. A comparação é
-pareada (mesma prova para toda a geração) e com tokens por passo
-constantes entre contextos, para a seleção não premiar simplesmente
-quem leu mais. Leitura e raciocínio são medidos separados de propósito:
-crescer não é o mesmo que ficar mais inteligente, e o fitness precisa
-enxergar os dois.
+```powershell
+py run_experience.py --preset metade --checkpoint data/checkpoint-metade.pt
+py run_experience.py --preset metade --checkpoint data/checkpoint-metade.pt --formato direto
+# --rodadas 5 --problemas 40 --tentativas 8 --atualizacoes 30
+```
 
-## Painel de treino, experiência e chat
+- A Maria tenta problemas novos várias vezes com amostragem por
+  temperatura; um verificador determinístico confere a resposta final e
+  só as resoluções **que ela mesma acertou** viram treino.
+- 11 tipos de problema e dificuldade adaptativa de 0 a 4 (zona de
+  desenvolvimento proximal); no nível 0 entram os 6 tipos de entrada.
+- O loop usa mini-lotes, replay buffer de resoluções verificadas e
+  registra no `data/diario-experiencia.json` dificuldade, acertos por
+  tipo, formato, loss e tamanho do replay.
+- O formato padrão é diálogo (`Usuário: Problema: ...\nMaria: ...`), o
+  mesmo do chat; `--formato direto` usa `Problema: ...\nResposta: ...`.
+- Uma sonda da prova de raciocínio roda antes e depois da rodada; o
+  resultado vai para `data/checkpoint-experiencia.pt`.
 
-O estado operacional e o próximo fluxo estão em
-[GROWTH.md](GROWTH.md). Para executar o ciclo pela interface local:
+### 5. Formação de diálogo (SFT)
+
+```powershell
+py run_dialogue.py --preset metade --checkpoint data/checkpoint-metade.pt
+# --passos 400 --exemplos 4000 --batch 16 --taxa ... --saida data/checkpoint-dialogo.pt
+```
+
+- Treino supervisionado nas conversas de `dialogue.py`, com a perda
+  calculada **somente nos turnos da Maria** (linhas do Usuário recebem
+  máscara `-100`).
+- Split automático de treino/validação (10% das conversas), warmup,
+  cosine decay, clipping de gradiente e seleção do melhor estado por
+  validação a cada bloco de passos.
+- Ao final testa respostas para abertura (`Maria:`), saudação,
+  identidade, capacidades e tarefas em formato de diálogo; salva
+  `data/checkpoint-dialogo.pt` e `data/diario-dialogo.json`.
+
+## Interface local
 
 ```powershell
 py run_ui.py
 ```
 
-Abra `http://127.0.0.1:8765`. O painel aciona evolução, geração de currículo,
-treino V4, experiência STaR e ajuste de diálogo; também inicia checkpoints para
-chat local. É possível acompanhar a saída dos scripts, o total estimado de
-neurônios ocultos e o gráfico de ativações por camada durante as respostas.
-A métrica do gráfico é um proxy de atividade, não uma medição direta de pesos
+Abra `http://127.0.0.1:8765`. A interface escuta apenas em `127.0.0.1` e
+organiza o trabalho em passos:
+
+- **Passo 1 · Adquirir acervo**: mostra total de textos, caracteres,
+  fontes e últimas leituras do manifest, e oferece:
+  - dump oficial da Wikipedia PT (`run_dump.py`, limite em milhões de
+    caracteres; retoma o download se o arquivo estiver incompleto);
+  - curadoria Wikimedia (Wikipedia, Wikisource ou Wikilivros);
+  - livros de domínio público do Project Gutenberg;
+  - títulos específicos ou busca livre;
+  - importação de arquivo local com título, licença e autor;
+- **Passos 2 a 5**: gerar currículo + diálogos, treinar/continuar um
+  checkpoint preservando o genoma, rodar experiência STaR e ensinar
+  diálogo (SFT);
+- **Opcional · genoma**: evoluir um candidato sem alterar o checkpoint
+  já treinado;
+- escolher o checkpoint de origem de cada etapa; treino, experiência e
+  diálogo respeitam o corpo escolhido e gravam checkpoints próprios;
+- iniciar qualquer checkpoint disponível para conversar, acompanhar o
+  log real dos scripts e ver o gráfico de atividade média por camada;
+- **Deixar a Maria iniciar**: botão no chat que envia `start: true` e
+  pede uma abertura (`Maria:`); também há sugestões clicáveis de
+  mensagens (saudação, nome, capacidades, conta simples, agradecimento).
+
+O chat usa o formato `Usuário: ...\nMaria:` e aceita português natural,
+sem forçar o prefixo `Problema:`; tarefas de matemática podem ser
+escritas como pergunta comum. Enquanto há treino em execução o chat fica
+pausado. O gráfico de ativações é um proxy experimental (média de
+`|ativação|` na saída de cada bloco), não uma leitura direta dos pesos
 sinápticos.
 
-A interface permite escolher a origem de cada etapa. Treino continua o genoma
-do checkpoint selecionado (`--manter-corpo`), experiência e diálogo salvam
-checkpoints próprios, e tarefas de script são executadas uma por vez. A
-interface escuta apenas em `127.0.0.1`; os modelos e dados não são enviados a
-serviços externos.
+## Estrutura
+
+```
+src/genoma_llm/
+  genome.py, develop.py, model.py, data.py, experiment.py   # v1
+  corpus_v2.py, fast_model.py, experiment_v2.py             # v2
+  cppn.py, experiment_local.py, experiment_v3.py            # v3 / escala
+  torch_model.py, transformer_genome.py                     # V4 (transformer)
+  bpe.py                                                    # tokenizer BPE byte-level
+  wiki_forager.py, sources.py, catalog.py, dump_importer.py # acervo e procedência
+  corpus_cache.py                                           # cache de tokenização
+  reasoning.py                                              # prova intocada
+  curriculum.py, dialogue.py                                # aula e conversa
+  experience.py                                             # tarefas STaR
+  dashboard.py                                              # servidor local
+ui/index.html                                               # interface local
+run_experiment.py, run_experiment_v2.py, run_local.py, run_v3.py
+run_forage.py, run_dump.py, run_curriculum.py, run_v4.py
+run_experience.py, run_dialogue.py, run_evolve.py, run_ui.py
+tests/                                                      # unittest + verificações
+data/corpus.txt                                             # único dado versionado
+```
+
+Os demais arquivos em `data/` (acervo, tokenizer, checkpoints, currículo,
+diálogos e diários) são locais e ignorados pelo `.gitignore`.
+
+## Histórico curto: v1, v2 e v3
+
+- **v1** (`RESULTS.md`): MLP de caracteres com genoma de 12 genes e
+  orçamento em 4–64 KiB; mostra que o desenvolvimento funciona e que
+  memória não é inteligência sem dados.
+- **v2** (`RESULTS_V2.md`): corpus sintético ~130× maior, contexto 16–64
+  caracteres e treino com Adam; o preset `metade` escala de 16 KiB a
+  16 MiB em CPU/GPU (`RESULTS_LOCAL_RTX5060.md`).
+- **v3** (`RESULTS_V3.md`, `RESULTS_V3_RTX5060.md`): genoma CPPN gera os
+  pesos; na escala testada o CPPN-init vence o init aleatório até 4 MiB,
+  mas perde em 16 MiB — o genoma bom define a forma e o gradiente escreve
+  os pesos.
+
+## Limitações e próximos passos
+
+- A Maria é uma rede pequena (16,6 milhões de parâmetros) treinada em
+  português; respostas factuais ainda dependem do que foi aprendido no
+  acervo e do estágio de treino, não são garantidas.
+- O currículo ensina o **formato** e as operações; a prova de raciocínio
+  mede generalização em questões novas e deve continuar fora do treino.
+- O diário e os checkpoints derivados antigos refletem rodadas
+  anteriores; o próximo passo é rodar as novas versões de currículo,
+  experiência e diálogo no corpo principal e comparar validação, prova e
+  qualidade de conversa antes/depois.
+- Planejamento detalhado e medições em aberto ficam em
+  [GROWTH.md](GROWTH.md).
+
+## Licença
+
+MIT. Veja [LICENSE](LICENSE).

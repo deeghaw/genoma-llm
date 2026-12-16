@@ -60,6 +60,10 @@
     h2 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
     h3 { margin: 0; font-size: 13px; font-weight: 600; }
     p { margin: 0; }
+    code {
+      color: #c6e6d6; background: #0e1719; border-radius: 5px;
+      padding: 1px 5px; font: 11px Consolas, monospace;
+    }
     .intro {
       display: flex; align-items: end; justify-content: space-between;
       gap: 24px; margin-bottom: 22px;
@@ -67,7 +71,8 @@
     .intro-copy { max-width: 660px; color: var(--muted); }
     .intro-copy strong { color: var(--text); font-weight: 550; }
     .grid { display: grid; gap: 16px; }
-    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+    .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .stats { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 16px; }
     .main-grid { grid-template-columns: minmax(0, 1.1fr) minmax(360px, .9fr); }
     .panel, .stat {
       border: 1px solid var(--line); background: linear-gradient(160deg, #151e22, #11181b);
@@ -127,6 +132,60 @@
     }
     .pipeline span { color: var(--mint); border: 1px solid #294338; border-radius: 99px; padding: 4px 8px; }
     .pipeline b { color: #4d615d; font-weight: 400; }
+    .inline-hint {
+      margin: 0 0 14px; padding: 10px 12px; border: 1px solid #5b4a2c;
+      border-radius: 9px; background: #201c12; color: #e6d39a; font-size: 12px;
+    }
+    .inline-hint[hidden] { display: none; }
+    .workflow { margin: 0 0 18px; }
+    .acquisition-panel { margin-bottom: 16px; }
+    .corpus-summary {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 16px; padding: 14px 16px; margin-bottom: 14px; border: 1px solid #2a3a35;
+      border-radius: 12px; background: linear-gradient(135deg, #13231d, #11191c);
+    }
+    .corpus-value { font-size: 24px; font-weight: 650; letter-spacing: -.03em; }
+    .corpus-value span { color: var(--mint); }
+    .corpus-note { color: var(--muted); font-size: 11px; margin-top: 3px; }
+    .source-list { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+    .source-pill {
+      border: 1px solid #2b3a3f; border-radius: 99px; background: #10181b;
+      color: var(--muted); padding: 4px 9px; font-size: 10px;
+    }
+    .source-pill strong { color: var(--text); font-weight: 600; }
+    .acquisition-toolbar {
+      display: flex; align-items: end; gap: 14px; margin-bottom: 12px;
+    }
+    .acquisition-toolbar .control { width: 210px; }
+    .acquisition-toolbar .hint { color: var(--muted); font-size: 11px; padding-bottom: 9px; }
+    .acquisition-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .acquisition-card {
+      display: flex; flex-direction: column; justify-content: space-between;
+      border: 1px solid #27353a; border-radius: 12px; background: #11191c; padding: 14px;
+    }
+    .acquisition-card .action-bottom { margin-top: 12px; }
+    .acquisition-card .button { white-space: nowrap; }
+    .acquisition-card.wide { grid-column: 1 / -1; }
+    .acquisition-card.wide .controls-grid { max-width: 360px; }
+    .local-import {
+      margin-top: 14px; padding: 12px 14px; border: 1px dashed #2d3d42;
+      border-radius: 12px; background: #0f171a;
+    }
+    .local-import summary { cursor: pointer; color: #b7c7c2; font-size: 12px; font-weight: 600; }
+    .local-grid { margin-top: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .local-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+    .local-actions .hint { color: var(--muted); font-size: 11px; }
+    .recent-acquisitions {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      margin-top: 14px; padding-top: 12px; border-top: 1px solid #223035;
+    }
+    .recent-acquisitions:empty { display: none; }
+    .recent-label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .12em; }
+    .recent-item {
+      border: 1px solid #2b3a3f; border-radius: 99px; background: #10181b;
+      color: #aab9b5; padding: 4px 8px; font-size: 10px;
+    }
+    .stack .monitor, .stack .log-panel { margin-top: 0; }
     .chat-panel { display: flex; flex-direction: column; min-height: 460px; }
     .chat-feed {
       display: flex; flex: 1; flex-direction: column; gap: 12px;
@@ -144,7 +203,16 @@
     .bubble-label { color: var(--muted); font-size: 10px; margin-bottom: 4px; }
     .chat-compose { display: grid; grid-template-columns: 1fr auto; gap: 9px; align-items: end; }
     .chat-compose textarea { resize: vertical; min-height: 44px; max-height: 120px; }
-    .chat-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 14px; }
+    .chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 10px 0 0; }
+    .chat-actions .hint { color: var(--muted); font-size: 11px; }
+    .suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+    .chip {
+      border: 1px solid #2b3a3f; border-radius: 99px; background: #10181b;
+      color: var(--muted); padding: 5px 9px; font-size: 10px;
+    }
+    .chip:hover:not(:disabled) { color: var(--mint); border-color: #456b58; }
+    .chip:disabled { opacity: .45; cursor: not-allowed; }
+    .chat-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 0; }
     .chat-meta label { color: var(--muted); font-size: 11px; }
     .chat-meta select { width: auto; min-width: 175px; padding: 6px 8px; font-size: 11px; }
     .monitor { margin-top: 16px; }
@@ -167,10 +235,21 @@
     }
     .error-banner.visible { display: block; }
     .footnote { color: #6f7f7d; font-size: 10px; text-align: center; margin-top: 24px; }
+    @media (max-width: 1100px) {
+      .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
     @media (max-width: 900px) {
       .shell { padding: 22px 18px 36px; }
       .main-grid { grid-template-columns: 1fr; }
       .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 760px) {
+      .acquisition-grid { grid-template-columns: 1fr; }
+      .acquisition-toolbar { align-items: stretch; flex-direction: column; gap: 8px; }
+      .acquisition-toolbar .control { width: 100%; }
+      .acquisition-toolbar .hint { padding-bottom: 0; }
+      .local-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .local-actions { align-items: stretch; flex-direction: column; }
     }
     @media (max-width: 560px) {
       .shell { padding: 18px 12px 30px; }
@@ -180,6 +259,9 @@
       .stat { min-height: 96px; padding: 13px; }
       .stat-value { font-size: 21px; }
       .panel { padding: 15px; }
+      .corpus-summary { align-items: flex-start; }
+      .source-list { justify-content: flex-start; }
+      .local-grid { grid-template-columns: 1fr; }
       .action-bottom { align-items: stretch; flex-direction: column; }
       .action-bottom .button { width: 100%; }
       .chat-compose { grid-template-columns: 1fr; }
@@ -210,7 +292,18 @@
       <span id="jobTag" class="tag">Nenhuma tarefa</span>
     </section>
 
+    <div class="pipeline workflow" aria-label="Fluxo de trabalho">
+      <span>01 · Acervo</span><b>→</b><span>02 · Currículo</span><b>→</b>
+      <span>03 · Treino</span><b>→</b><span>04 · Experiência</span><b>→</b>
+      <span>05 · Diálogo</span><b>→</b><span>06 · Conversa</span>
+    </div>
+
     <section class="grid stats" aria-label="Métricas do modelo">
+      <article class="stat">
+        <div class="stat-label">Acervo local</div>
+        <div id="acervoCount" class="stat-value">—</div>
+        <div id="acervoNote" class="stat-note">textos em data/wiki/</div>
+      </article>
       <article class="stat">
         <div class="stat-label">Neurônios ocultos estimados</div>
         <div id="neuronCount" class="stat-value">—</div>
@@ -233,34 +326,143 @@
       </article>
     </section>
 
+    <article class="panel acquisition-panel">
+      <div class="panel-head">
+        <div>
+          <div class="eyebrow">Passo 1 · base de conhecimento</div>
+          <h2>Adquirir acervo</h2>
+          <p class="panel-description">Comece pela curadoria Wikimedia e pelos livros de domínio público. Tudo fica em <code>data/wiki/</code>, com fonte, data e licença registradas no manifest.</p>
+        </div>
+        <span id="corpusTag" class="tag">Verificando acervo</span>
+      </div>
+
+      <div class="corpus-summary">
+        <div>
+          <div class="corpus-value"><span id="corpusTexts">—</span> textos</div>
+          <div class="corpus-note"><span id="corpusChars">—</span> caracteres · <span id="corpusUpdated">aguardando manifest</span></div>
+        </div>
+        <div id="corpusSources" class="source-list" aria-label="Fontes do acervo"></div>
+      </div>
+
+      <div class="acquisition-toolbar">
+        <div class="control">
+          <label for="forageSource">Projeto Wikimedia</label>
+          <select id="forageSource">
+            <option value="wikipedia">Wikipedia</option>
+            <option value="wikisource">Wikisource</option>
+            <option value="wikibooks">Wikilivros</option>
+          </select>
+        </div>
+        <p class="hint">Vale para curadoria, títulos e busca livre. O Gutenberg usa o catálogo próprio.</p>
+      </div>
+
+      <div class="acquisition-grid">
+        <section class="acquisition-card wide">
+          <div class="action-top">
+            <div><h3>Dump oficial da Wikipedia PT</h3><p>Importação em volume sem API: retoma o download de <code>data/ptwiki-latest-pages-articles.xml.bz2</code> se preciso e lê em streaming.</p></div>
+            <span class="tag">volume</span>
+          </div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="dumpLimit">Limite (milhões de caracteres)</label><input id="dumpLimit" type="number" min="1" max="1000" value="50"></div>
+            </div>
+            <button class="button action-button" data-action="forage" data-mode="dump">Importar dump</button>
+          </div>
+        </section>
+
+        <section class="acquisition-card">
+          <div class="action-top">
+            <div><h3>Curadoria Wikimedia</h3><p>Artigos destacados e títulos fundamentais; é o melhor primeiro passo.</p></div>
+            <span class="tag ready">recomendado</span>
+          </div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="curationLimit">Textos novos</label><input id="curationLimit" type="number" min="1" max="200" value="20"></div>
+            </div>
+            <button class="button action-button" data-action="forage" data-mode="curadoria">Buscar curadoria</button>
+          </div>
+        </section>
+
+        <section class="acquisition-card">
+          <div class="action-top">
+            <div><h3>Project Gutenberg</h3><p>Livros em português de domínio público, com autor e licença registrados.</p></div>
+            <span class="tag">livros</span>
+          </div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="gutenbergLimit">Livros</label><input id="gutenbergLimit" type="number" min="1" max="23" value="5"></div>
+            </div>
+            <button class="button action-button" data-action="forage" data-mode="gutenberg">Importar livros</button>
+          </div>
+        </section>
+
+        <section class="acquisition-card">
+          <div class="action-top">
+            <div><h3>Títulos específicos</h3><p>Lista separada por ponto e vírgula, no projeto Wikimedia escolhido acima.</p></div>
+            <span class="tag">dirigido</span>
+          </div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="forageTitles">Títulos</label><input id="forageTitles" placeholder="Lógica; DNA; Fotossíntese"></div>
+              <div class="control"><label for="titlesLimit">Máximo</label><input id="titlesLimit" type="number" min="1" max="50" value="5"></div>
+            </div>
+            <button class="button action-button" data-action="forage" data-mode="titulos">Buscar títulos</button>
+          </div>
+        </section>
+
+        <section class="acquisition-card">
+          <div class="action-top">
+            <div><h3>Busca livre</h3><p>Um termo no projeto Wikimedia; útil para completar lacunas do acervo.</p></div>
+            <span class="tag">opcional</span>
+          </div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="forageSearch">Termo</label><input id="forageSearch" placeholder="fotossíntese"></div>
+              <div class="control"><label for="searchLimit">Máximo</label><input id="searchLimit" type="number" min="1" max="50" value="5"></div>
+            </div>
+            <button class="button action-button" data-action="forage" data-mode="busca">Buscar termo</button>
+          </div>
+        </section>
+      </div>
+
+      <details class="local-import">
+        <summary>Importar um arquivo local licenciado</summary>
+        <div class="controls-grid local-grid">
+          <div class="control"><label for="localPath">Caminho do arquivo</label><input id="localPath" placeholder="C:\...\livro.txt"></div>
+          <div class="control"><label for="localTitle">Título</label><input id="localTitle" placeholder="Meu livro"></div>
+          <div class="control"><label for="localLicense">Licença</label><input id="localLicense" placeholder="CC BY 4.0"></div>
+          <div class="control"><label for="localAuthor">Autor (opcional)</label><input id="localAuthor" placeholder="Autora Exemplo"></div>
+        </div>
+        <div class="local-actions">
+          <span class="hint">O texto entra como fonte local; mínimo de 200 caracteres.</span>
+          <button class="button secondary action-button" data-action="forage" data-mode="arquivo">Importar arquivo</button>
+        </div>
+      </details>
+
+      <div id="recentAcquisitions" class="recent-acquisitions" aria-live="polite"></div>
+    </article>
+
     <section class="grid main-grid">
-      <div>
+      <div class="stack">
         <article class="panel">
           <div class="panel-head">
             <div>
-              <h2>Ciclo de desenvolvimento</h2>
+              <div class="eyebrow">Passos 2 a 5 · ensino e prática</div>
+              <h2>Preparar, treinar e conversar</h2>
               <p class="panel-description">Comandos executados localmente; o log acompanha a saída real dos scripts.</p>
             </div>
             <span class="tag">1 processo por vez</span>
           </div>
-          <div class="pipeline" aria-label="Fluxo de treinamento">
-            <span>Evoluir genoma</span><b>→</b><span>Currículo</span><b>→</b>
-            <span>Treino</span><b>→</b><span>Experiência</span><b>→</b><span>Diálogo</span>
+          <div class="pipeline" aria-label="Fluxo de ensino">
+            <span>Currículo</span><b>→</b><span>Treino</span><b>→</b>
+            <span>Experiência</span><b>→</b><span>Diálogo</span>
+          </div>
+          <div id="checkpointHint" class="inline-hint" hidden>
+            Nenhum checkpoint criado ainda. Use o treino para criar o corpo inicial; depois experiência, diálogo e chat ficam liberados.
           </div>
 
           <div class="action-card">
-            <div class="action-top"><div><h3>01 · Evolução do genoma</h3><p>Busca um corpo; o vencedor atualiza data/genome-evoluido.json.</p></div><span class="tag">CPU / GPU</span></div>
-            <div class="action-bottom">
-              <div class="controls-grid">
-                <div class="control"><label for="population">População</label><input id="population" type="number" min="2" max="16" value="6"></div>
-                <div class="control"><label for="generations">Gerações</label><input id="generations" type="number" min="1" max="10" value="3"></div>
-              </div>
-              <button class="button action-button" data-action="evolve">Iniciar evolução</button>
-            </div>
-          </div>
-
-          <div class="action-card">
-            <div class="action-top"><div><h3>02 · Gerar currículo</h3><p>Cria exercícios sintéticos para misturar ao corpus no treino.</p></div><span class="tag">curriculo.txt</span></div>
+            <div class="action-top"><div><h3>02 · Gerar currículo e diálogos</h3><p>Cria exercícios com passo a passo (curriculo.txt) e conversas sintéticas (dialogo.txt) para misturar ao treino.</p></div><span class="tag">aula</span></div>
             <div class="action-bottom">
               <div class="controls-grid"><div class="control"><label for="exercises">Exercícios</label><input id="exercises" type="number" min="100" max="100000" value="20000"></div></div>
               <button class="button action-button" data-action="curriculum">Gerar currículo</button>
@@ -268,18 +470,18 @@
           </div>
 
           <div class="action-card">
-            <div class="action-top"><div><h3>03 · Treinar / continuar corpo</h3><p>Retoma o checkpoint escolhido e preserva o genoma dele.</p></div><span class="tag">run_v4.py</span></div>
+            <div class="action-top"><div><h3>03 · Treinar / continuar corpo</h3><p>Retoma o checkpoint escolhido, preserva o genoma e mistura currículo e diálogos ao acervo.</p></div><span class="tag">run_v4.py</span></div>
             <div class="action-bottom">
               <div class="controls-grid">
                 <div class="control"><label for="trainPreset">Preset</label><select id="trainPreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
                 <div class="control"><label for="trainCheckpoint">Checkpoint de origem</label><select id="trainCheckpoint" class="checkpoint-select"></select></div>
               </div>
-              <button class="button action-button" data-action="train">Treinar corpo</button>
+              <button id="trainButton" class="button action-button" data-action="train" disabled>Treinar corpo</button>
             </div>
           </div>
 
           <div class="action-card">
-            <div class="action-top"><div><h3>04 · Aprender com experiência</h3><p>Treina apenas resoluções próprias verificadas; salva em checkpoint-experiencia.pt.</p></div><span class="tag">STaR</span></div>
+            <div class="action-top"><div><h3>04 · Aprender com experiência</h3><p>Tenta problemas novos, treina só resoluções próprias verificadas, adapta a dificuldade de 0 a 4 e usa replay.</p></div><span class="tag">STaR</span></div>
             <div class="action-bottom">
               <div class="controls-grid">
                 <div class="control"><label for="experiencePreset">Preset do corpo</label><select id="experiencePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
@@ -287,19 +489,40 @@
                 <div class="control"><label for="rounds">Rodadas</label><input id="rounds" type="number" min="1" max="20" value="5"></div>
                 <div class="control"><label for="problems">Problemas por rodada</label><input id="problems" type="number" min="1" max="500" value="40"></div>
               </div>
-              <button class="button action-button" data-action="experience">Iniciar experiência</button>
+              <button class="button action-button" data-action="experience" data-requires-checkpoint="true" disabled>Iniciar experiência</button>
             </div>
           </div>
 
           <div class="action-card">
-            <div class="action-top"><div><h3>05 · Ensinar formato de diálogo</h3><p>Ajuste opcional para preparar a conversa com o usuário.</p></div><span class="tag">SFT sintético</span></div>
+            <div class="action-top"><div><h3>05 · Ensinar formato de diálogo</h3><p>SFT com máscara só nas falas da Maria: cumprimentos, identidade, capacidades, tarefas e até a Maria iniciando a conversa.</p></div><span class="tag">SFT</span></div>
             <div class="action-bottom">
               <div class="controls-grid">
                 <div class="control"><label for="dialoguePreset">Preset do corpo</label><select id="dialoguePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
                 <div class="control"><label for="dialogueCheckpoint">Checkpoint de origem</label><select id="dialogueCheckpoint" class="checkpoint-select"></select></div>
                 <div class="control"><label for="dialogueSteps">Passos</label><input id="dialogueSteps" type="number" min="50" max="2000" value="400"></div>
               </div>
-              <button class="button action-button" data-action="dialogue">Ensinar diálogo</button>
+              <button class="button action-button" data-action="dialogue" data-requires-checkpoint="true" disabled>Ensinar diálogo</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">Opcional · genoma</div>
+              <h2>Explorar um novo corpo</h2>
+              <p class="panel-description">A evolução procura um genoma candidato e atualiza <code>data/genome-evoluido.json</code>; o checkpoint já treinado não é alterado.</p>
+            </div>
+            <span class="tag">CPU / GPU</span>
+          </div>
+          <div class="action-card">
+            <div class="action-top"><div><h3>Evolução do genoma</h3><p>Busca um corpo candidato; use depois de validar o aprendizado do corpo atual.</p></div><span class="tag">experimental</span></div>
+            <div class="action-bottom">
+              <div class="controls-grid">
+                <div class="control"><label for="population">População</label><input id="population" type="number" min="2" max="16" value="6"></div>
+                <div class="control"><label for="generations">Gerações</label><input id="generations" type="number" min="1" max="10" value="3"></div>
+              </div>
+              <button class="button secondary action-button" data-action="evolve">Iniciar evolução</button>
             </div>
           </div>
         </article>
@@ -326,7 +549,7 @@
         </article>
       </div>
 
-      <div>
+      <div class="stack">
         <article class="panel">
           <div class="panel-head">
             <div><h2>Inicializar o modelo</h2><p class="panel-description">Carregue pesos locais para monitorar e conversar.</p></div>
@@ -334,18 +557,22 @@
           </div>
           <div class="model-controls">
             <div class="control"><label for="chatCheckpoint">Checkpoint para o chat</label><select id="chatCheckpoint" class="checkpoint-select"></select></div>
-            <button id="loadModelButton" class="button secondary">Iniciar modelo</button>
+            <button id="loadModelButton" class="button secondary" disabled>Iniciar modelo</button>
           </div>
         </article>
 
-        <article class="panel chat-panel" style="margin-top:16px">
+        <article class="panel chat-panel">
           <div class="panel-head">
-            <div><h2>Conversa com Maria</h2><p class="panel-description">Chat local, condicionado pela memória selecionada.</p></div>
+            <div><h2>Conversa com Maria</h2><p class="panel-description">Chat local no formato Usuário/Maria; ela também pode iniciar o assunto.</p></div>
             <span class="tag">privado · localhost</span>
           </div>
           <div class="chat-meta">
             <label for="maxTokens">Tamanho da resposta</label>
             <select id="maxTokens"><option value="40">curta · 40 tokens</option><option value="80" selected>normal · 80 tokens</option><option value="120">longa · 120 tokens</option><option value="160">máxima · 160 tokens</option></select>
+          </div>
+          <div class="chat-actions">
+            <button id="startConversationButton" class="button secondary small" type="button" disabled>Deixar a Maria iniciar</button>
+            <span class="hint">Começa uma conversa nova com a Maria puxando assunto.</span>
           </div>
           <div id="chatFeed" class="chat-feed">
             <div class="empty-chat"><div class="orb">M</div><div>Inicie um checkpoint para abrir a conversa.</div></div>
@@ -354,6 +581,7 @@
             <textarea id="chatInput" aria-label="Mensagem para Maria" placeholder="Escreva uma mensagem..." maxlength="1000" disabled></textarea>
             <button id="sendButton" class="button" type="submit" disabled>Enviar</button>
           </form>
+          <div id="suggestionChips" class="suggestions" aria-label="Sugestões de mensagens"></div>
         </article>
       </div>
     </section>
@@ -375,6 +603,7 @@
       const box = $("errorBanner");
       box.textContent = message;
       box.classList.add("visible");
+      box.scrollIntoView({ block: "nearest" });
     }
     function clearError() { $("errorBanner").classList.remove("visible"); }
     async function request(url, options = {}) {
@@ -414,15 +643,79 @@
         else if (checkpoints.some((item) => item.name === "checkpoint-metade.pt")) select.value = "checkpoint-metade.pt";
       }
     }
+    function sourceLabel(source) {
+      return {
+        "pt.wikipedia.org": "Wikipedia PT",
+        "gutenberg.org": "Gutenberg",
+        "pt.wikisource.org": "Wikisource",
+        "pt.wikibooks.org": "Wikilivros",
+        "local": "Arquivos locais"
+      }[source] || source;
+    }
+    function renderCorpus(corpus) {
+      if (!corpus) return;
+      const texts = corpus.texts || 0;
+      const chars = corpus.chars || 0;
+      const sources = corpus.sources || [];
+      $("acervoCount").textContent = numberFormat.format(texts);
+      $("acervoNote").textContent = `${numberFormat.format(chars)} caracteres · ${sources.length} fontes`;
+      $("corpusTexts").textContent = numberFormat.format(texts);
+      $("corpusChars").textContent = numberFormat.format(chars);
+      $("corpusTag").textContent = texts ? "Manifest ativo" : "Acervo vazio";
+      $("corpusTag").classList.toggle("ready", texts > 0);
+      const updated = corpus.updated_at ? new Date(corpus.updated_at) : null;
+      $("corpusUpdated").textContent = updated && !Number.isNaN(updated.getTime())
+        ? `atualizado em ${updated.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
+        : "aguardando manifest";
+      const sourceBox = $("corpusSources");
+      sourceBox.replaceChildren();
+      for (const item of sources) {
+        const pill = document.createElement("span");
+        pill.className = "source-pill";
+        const label = document.createElement("strong");
+        label.textContent = sourceLabel(item.source);
+        pill.append(label, document.createTextNode(` · ${numberFormat.format(item.texts)}`));
+        pill.title = `${numberFormat.format(item.chars)} caracteres`;
+        sourceBox.append(pill);
+      }
+      if (!sourceBox.childElementCount) {
+        const empty = document.createElement("span");
+        empty.className = "source-pill";
+        empty.textContent = "Nenhuma fonte ainda";
+        sourceBox.append(empty);
+      }
+      const recentBox = $("recentAcquisitions");
+      recentBox.replaceChildren();
+      if (corpus.recent && corpus.recent.length) {
+        const label = document.createElement("span");
+        label.className = "recent-label";
+        label.textContent = "Últimas leituras";
+        recentBox.append(label);
+        for (const item of corpus.recent.slice(0, 3)) {
+          const chip = document.createElement("span");
+          chip.className = "recent-item";
+          chip.textContent = `${item.title} · ${sourceLabel(item.source)}`;
+          chip.title = `${numberFormat.format(item.chars)} caracteres`;
+          recentBox.append(chip);
+        }
+      }
+    }
     function renderStatus(status) {
       checkpointsToSelect(status.checkpoints);
+      renderCorpus(status.corpus);
       $("checkpointCount").textContent = numberFormat.format(status.checkpoints.length);
+      const hasCheckpoint = status.checkpoints.length > 0;
       const model = status.model;
       modelReady = Boolean(model);
       const active = status.job && ["running", "stopping"].includes(status.job.status);
-      $("loadModelButton").disabled = Boolean(active);
+      $("loadModelButton").disabled = Boolean(active) || !hasCheckpoint;
+      $("loadModelButton").title = hasCheckpoint ? "" : "Crie um corpo primeiro no treino.";
       $("chatInput").disabled = !modelReady || Boolean(active) || sending;
       $("sendButton").disabled = $("chatInput").disabled || sending;
+      $("startConversationButton").disabled = $("chatInput").disabled || sending;
+      document.querySelectorAll("#suggestionChips .chip").forEach((chip) => {
+        chip.disabled = $("chatInput").disabled || sending;
+      });
       $("modelTag").textContent = model ? "Modelo ativo" : "Desligado";
       $("modelTag").classList.toggle("ready", Boolean(model));
       if (model) {
@@ -440,8 +733,18 @@
       }
       const job = status.job;
       document.querySelectorAll(".action-button").forEach((button) => {
-        button.disabled = Boolean(active);
+        const requiresCheckpoint = button.dataset.requiresCheckpoint === "true";
+        button.disabled = Boolean(active) || (requiresCheckpoint && !hasCheckpoint);
+        if (requiresCheckpoint) {
+          button.title = hasCheckpoint ? "" : "Crie um corpo primeiro no treino.";
+        }
       });
+      const trainButton = $("trainButton");
+      trainButton.textContent = hasCheckpoint ? "Treinar corpo" : "Criar corpo inicial";
+      trainButton.title = hasCheckpoint
+        ? "Continua o checkpoint escolhido"
+        : "Cria data/checkpoint-<preset>.pt do zero";
+      $("checkpointHint").hidden = hasCheckpoint;
       $("stopButton").disabled = !active;
       $("jobTag").textContent = active ? `Executando · ${job.action}` : job && job.status === "failed" ? "Última tarefa falhou" : job && job.status === "completed" ? "Última tarefa concluída" : "Nenhuma tarefa";
       $("jobTag").classList.toggle("ready", Boolean(job && job.status === "completed"));
@@ -462,10 +765,26 @@
         showError(error.message);
       }
     }
-    function formValues(action) {
+    function formValues(action, mode = "") {
+      if (action === "forage") {
+        if (mode === "dump") return { mode, limit: Math.round(Number($("dumpLimit").value) * 1_000_000) };
+        if (mode === "curadoria") return { mode, source: $("forageSource").value, limit: Number($("curationLimit").value) };
+        if (mode === "gutenberg") return { mode, limit: Number($("gutenbergLimit").value) };
+        if (mode === "titulos") return { mode, source: $("forageSource").value, titles: $("forageTitles").value, limit: Number($("titlesLimit").value) };
+        if (mode === "busca") return { mode, source: $("forageSource").value, query: $("forageSearch").value, limit: Number($("searchLimit").value) };
+        return {
+          mode, path: $("localPath").value, title: $("localTitle").value,
+          license: $("localLicense").value, author: $("localAuthor").value
+        };
+      }
       if (action === "evolve") return { population: Number($("population").value), generations: Number($("generations").value), steps: 150 };
       if (action === "curriculum") return { exercises: Number($("exercises").value) };
-      if (action === "train") return { preset: $("trainPreset").value, checkpoint: $("trainCheckpoint").value };
+      if (action === "train") {
+        const checkpoint = $("trainCheckpoint").value;
+        return checkpoint
+          ? { preset: $("trainPreset").value, checkpoint }
+          : { preset: $("trainPreset").value, new: true };
+      }
       if (action === "experience") return {
         preset: $("experiencePreset").value, checkpoint: $("experienceCheckpoint").value,
         rounds: Number($("rounds").value), problems: Number($("problems").value), attempts: 8
@@ -477,7 +796,7 @@
         clearError();
         try {
           const result = await request(`/api/action/${button.dataset.action}`, {
-            method: "POST", body: JSON.stringify(formValues(button.dataset.action))
+            method: "POST", body: JSON.stringify(formValues(button.dataset.action, button.dataset.mode || ""))
           });
           logLine(`Tarefa ${result.job.action} iniciada.`, "status");
           await poll();
@@ -501,10 +820,15 @@
     });
     $("loadModelButton").addEventListener("click", async () => {
       clearError();
+      const checkpoint = $("chatCheckpoint").value;
+      if (!checkpoint) {
+        showError("Crie um corpo primeiro no treino antes de iniciar o modelo.");
+        return;
+      }
       try {
         $("loadModelButton").disabled = true;
         const result = await request("/api/model/start", {
-          method: "POST", body: JSON.stringify({ checkpoint: $("chatCheckpoint").value })
+          method: "POST", body: JSON.stringify({ checkpoint })
         });
         conversation = [];
         $("chatFeed").replaceChildren();
@@ -513,7 +837,7 @@
         await poll();
       } catch (error) {
         showError(error.message);
-        $("loadModelButton").disabled = false;
+        await poll();
       }
     });
     function addBubble(role, content) {
@@ -531,6 +855,69 @@
       feed.appendChild(bubble);
       feed.scrollTop = feed.scrollHeight;
     }
+    function showReply(result) {
+      const content = result.response || "(sem texto gerado)";
+      conversation.push({ role: "assistant", content });
+      addBubble("assistant", content);
+      latestActivity = result.activity;
+      latestLayers = result.layers;
+      drawChart(latestActivity, latestLayers);
+      $("chartState").textContent = `${result.generated_tokens} tokens · ${latestLayers} camadas`;
+    }
+    function setChatBusy(busy) {
+      const blocked = busy || !modelReady;
+      $("chatInput").disabled = blocked;
+      $("sendButton").disabled = blocked;
+      $("startConversationButton").disabled = blocked;
+      document.querySelectorAll("#suggestionChips .chip").forEach((chip) => {
+        chip.disabled = blocked;
+      });
+    }
+    const suggestions = [
+      "Oi!", "Qual é o seu nome?", "O que você sabe fazer?",
+      "Como você está?", "Quanto é 7 mais 8?", "Obrigado!"
+    ];
+    function buildSuggestions() {
+      const box = $("suggestionChips");
+      for (const text of suggestions) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "chip";
+        chip.textContent = text;
+        chip.disabled = true;
+        chip.addEventListener("click", () => {
+          if (!modelReady || sending) return;
+          $("chatInput").value = text;
+          $("chatInput").focus();
+        });
+        box.appendChild(chip);
+      }
+    }
+    $("startConversationButton").addEventListener("click", async () => {
+      if (!modelReady || sending) return;
+      clearError();
+      conversation = [];
+      $("chatFeed").replaceChildren();
+      sending = true;
+      setChatBusy(true);
+      $("chartState").textContent = "Gerando atividade...";
+      try {
+        const result = await request("/api/chat", {
+          method: "POST",
+          body: JSON.stringify({
+            start: true, messages: [], max_tokens: Number($("maxTokens").value), temperature: 0.8
+          })
+        });
+        showReply(result);
+      } catch (error) {
+        showError(error.message);
+        $("chartState").textContent = "Falha na geração";
+      } finally {
+        sending = false;
+        await poll();
+        $("chatInput").focus();
+      }
+    });
     $("chatForm").addEventListener("submit", async (event) => {
       event.preventDefault();
       const content = $("chatInput").value.trim();
@@ -540,20 +927,14 @@
       addBubble("user", content);
       $("chatInput").value = "";
       sending = true;
-      $("sendButton").disabled = true;
-      $("chatInput").disabled = true;
+      setChatBusy(true);
       $("chartState").textContent = "Gerando atividade...";
       try {
         const result = await request("/api/chat", {
           method: "POST",
           body: JSON.stringify({ messages: conversation.slice(-8), max_tokens: Number($("maxTokens").value), temperature: 0.8 })
         });
-        conversation.push({ role: "assistant", content: result.response });
-        addBubble("assistant", result.response || "(sem texto gerado)");
-        latestActivity = result.activity;
-        latestLayers = result.layers;
-        drawChart(latestActivity, latestLayers);
-        $("chartState").textContent = `${result.generated_tokens} tokens · ${latestLayers} camadas`;
+        showReply(result);
       } catch (error) {
         showError(error.message);
         conversation.pop();
@@ -624,6 +1005,7 @@
     window.addEventListener("resize", () => {
       if (latestActivity.length) drawChart(latestActivity, latestLayers);
     });
+    buildSuggestions();
     poll();
     window.setInterval(poll, 1800);
   </script>

@@ -1,10 +1,15 @@
 """A Maria aprende com a própria experiência.
 
-Loop STaR: ela tenta problemas novos (várias tentativas por problema,
-com temperatura), um verificador confere a resposta final, e as
-resoluções que ela mesma acertou viram treino. A dificuldade se adapta
-à taxa de acerto. O checkpoint de origem não é sobrescrito: o
-resultado vai para data/checkpoint-experiencia.pt.
+Loop STaR: ela tenta problemas novos (várias tentativas por problema, com
+temperatura), um verificador confere a resposta final, e as resoluções que
+ela mesma acertou viram treino. A dificuldade se adapta à taxa de acerto
+(0 a 4), os tipos de problema são equilibrados e as vitórias antigas
+entram num replay buffer para não esquecer o que já aprendeu.
+
+O formato padrão é diálogo ("Usuário: Problema: ... / Maria: ..."), o
+mesmo do chat; `--formato direto` usa "Problema: ... / Resposta: ...".
+O checkpoint de origem não é sobrescrito: o resultado vai para
+data/checkpoint-experiencia.pt.
 
 Uso: py run_experience.py [--rodadas 5] [--problemas 40] [--tentativas 8]
 """
@@ -12,16 +17,57 @@ import argparse
 import json
 import random
 import sys
+from collections import deque
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
+sys.path.insert(0, str(Path(__file__).parent))
 
 from genoma_llm.bpe import BPETokenizer
-from genoma_llm.experience import FEW_SHOT, adapt_difficulty, make_task, verify
+from genoma_llm.experience import (adapt_difficulty, few_shot, make_tasks,
+                                   task_prompt, verify)
 from genoma_llm.reasoning import make_questions, score_questions
 from genoma_llm.transformer_genome import develop
-sys.path.insert(0, str(Path(__file__).parent))
 from run_v4 import build_model
+
+
+def train_on_traces(model, tokenizer, traces, shape, device, rng,
+                    updates: int = 30, batch_size: int = 4):
+    """Treina em mini-lotes das próprias resoluções verificadas."""
+    import torch
+
+    sequences = []
+    for text in traces:
+        ids = tokenizer.encode(text)[:shape.context]
+        if len(ids) >= 2:
+            sequences.append(ids)
+    if not sequences:
+        return None
+    model.train()
+    optimizer = torch.optim.AdamW(model.parameters(),
+                                  lr=shape.learning_rate / 10,
+                                  weight_decay=0.01)
+    last_loss = None
+    for _ in range(updates):
+        batch = [sequences[rng.randrange(len(sequences))]
+                 for _ in range(min(batch_size, len(sequences)))]
+        max_len = max(len(seq) for seq in batch)
+        x = torch.zeros((len(batch), max_len - 1), dtype=torch.long,
+                        device=device)
+        y = torch.full((len(batch), max_len - 1), -100, dtype=torch.long,
+                       device=device)
+        for row, seq in enumerate(batch):
+            x[row, :len(seq) - 1] = torch.tensor(seq[:-1], device=device)
+            y[row, :len(seq) - 1] = torch.tensor(seq[1:], device=device)
+        logits = model(x)
+        loss = torch.nn.functional.cross_entropy(
+            logits.view(-1, logits.size(-1)), y.view(-1), ignore_index=-100)
+        optimizer.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+        last_loss = loss.item()
+    return last_loss
 
 
 def main() -> None:
@@ -29,6 +75,12 @@ def main() -> None:
     parser.add_argument("--rodadas", type=int, default=5)
     parser.add_argument("--problemas", type=int, default=40)
     parser.add_argument("--tentativas", type=int, default=8)
+    parser.add_argument("--max-novos", type=int, default=20,
+                        help="máximo de tokens gerados por tentativa")
+    parser.add_argument("--atualizacoes", type=int, default=30,
+                        help="passos de treino por rodada")
+    parser.add_argument("--formato", choices=("dialogo", "direto"),
+                        default="dialogo")
     parser.add_argument("--preset", default="metade")
     parser.add_argument("--checkpoint",
                         help="checkpoint de origem (padrão: preset)")
@@ -57,10 +109,12 @@ def main() -> None:
     shape = develop(genome, budget, tokenizer.vocab_size)
     model = build_model(shape, tokenizer.vocab_size).to(device)
     model.load_state_dict(saved["model"])
-    print(f"Maria carregada: {shape.describe()} | backend {device}")
+    print(f"Maria carregada: {shape.describe()} | backend {device} | "
+          f"formação {args.formato}")
 
-    def probe(label):
+    def probe(label, probe_seed):
         model.eval()
+
         def logprob(prompt_text, continuation):
             prompt_ids = tokenizer.encode(prompt_text)
             cont_ids = tokenizer.encode(continuation)
@@ -72,30 +126,38 @@ def main() -> None:
             total = sum(logp[start - 1 + i, token].item()
                         for i, token in enumerate(cont_ids))
             return total / max(1, len(cont_ids))
-        seed = random.Random().randint(0, 10**9)
-        result = score_questions(make_questions(seed=seed, per_kind=40), logprob)
+
+        result = score_questions(make_questions(seed=probe_seed, per_kind=40),
+                                 logprob)
         print(f"prova {label}: {result['acertos']}/{result['total']} "
               f"({result['nota']:.0%}, p_chute={result['p_chute']:.3f}, "
-              f"semente {seed})")
+              f"semente {probe_seed})")
         for kind, note in result["por_tipo"].items():
             print(f"  {kind}: {note:.0%}")
         return result
 
-    probe("antes da experiência")
+    probe_seed = random.Random().randint(0, 10**9)
+    probe("antes da experiência", probe_seed)
     rng = random.Random(args.seed)
     difficulty = 0
     diary = []
+    replay: deque[str] = deque(maxlen=240)
     for round_no in range(1, args.rodadas + 1):
-        tasks = [make_task(rng, difficulty) for _ in range(args.problemas)]
+        tasks = make_tasks(rng, difficulty, args.problemas)
         traces: list[str] = []
         solved = 0
+        by_kind: dict[str, list[int]] = {}
         model.eval()
         for task in tasks:
-            prompt_ids = tokenizer.encode(FEW_SHOT + task.prompt)
+            by_kind.setdefault(task.kind, [0, 0])[1] += 1
+            prompt_prefix = few_shot(args.formato) + task_prompt(
+                task, args.formato)
+            prompt_ids = tokenizer.encode(prompt_prefix)
+            prompt_ids = prompt_ids[-max(1, shape.context - args.max_novos - 1):]
             batch = torch.tensor([prompt_ids] * args.tentativas,
                                  device=device)
             with torch.no_grad():
-                for _ in range(48):
+                for _ in range(args.max_novos):
                     logits = model(batch[:, -shape.context:])[:, -1] / 0.9
                     probs = torch.softmax(logits, dim=-1)
                     nxt = torch.multinomial(probs, 1)
@@ -104,53 +166,64 @@ def main() -> None:
             for row in batch.tolist():
                 attempt = tokenizer.decode(row[len(prompt_ids):])
                 if verify(task, attempt):
-                    found = FEW_SHOT + task.prompt + attempt.split("\n")[0] + "\n"
+                    answer_line = attempt.strip().split("\n")[0].strip()
+                    found = prompt_prefix + " " + answer_line + "\n"
                     break
             if found:
                 solved += 1
+                by_kind[task.kind][0] += 1
                 traces.append(found)
-        if round_no == 1:
-            print("  exemplos de tentativas dela:")
-            for task in tasks[:3]:
-                print(f"    {task.prompt!r} esperado {task.answer}")
         rate = solved / max(1, len(tasks))
+        kind_summary = ", ".join(
+            f"{kind} {hits}/{total}"
+            for kind, (hits, total) in sorted(by_kind.items())
+        )
         print(f"rodada {round_no}: dificuldade {difficulty}, resolveu "
               f"{solved}/{len(tasks)} ({rate:.0%}) com as próprias tentativas")
-        diary.append({"rodada": round_no, "dificuldade": difficulty,
-                      "resolvidos": solved, "total": len(tasks)})
+        print(f"  por tipo: {kind_summary}")
+        diary.append({
+            "rodada": round_no,
+            "dificuldade": difficulty,
+            "resolvidos": solved,
+            "total": len(tasks),
+            "por_tipo": {kind: f"{hits}/{total}" for kind, (hits, total)
+                         in sorted(by_kind.items())},
+            "formato": args.formato,
+        })
         difficulty = adapt_difficulty(difficulty, rate)
         if not traces:
             print("  nenhuma resolução própria para treinar; segue tentando")
             continue
-        # Treina só no que ela mesma acertou (replay das próprias vitórias).
-        model.train()
-        optimizer = torch.optim.AdamW(model.parameters(), lr=shape.learning_rate / 10,
-                                      weight_decay=0.01)
-        sequences = [tokenizer.encode(t) for t in traces]
-        for step in range(20):
-            seq = sequences[step % len(sequences)]
-            x = torch.tensor([seq[:-1]], device=device)
-            y = torch.tensor([seq[1:]], device=device)
-            logits = model(x)
-            loss = torch.nn.functional.cross_entropy(
-                logits.view(-1, logits.size(-1)), y.view(-1))
-            optimizer.zero_grad()
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            optimizer.step()
-        print(f"  treinou em {len(traces)} resoluções próprias "
-              f"(loss final {loss.item():.3f})")
+        replay_sample = list(replay)[-80:]
+        training = traces + replay_sample
+        last_loss = train_on_traces(
+            model, tokenizer, training, shape, device, rng,
+            updates=args.atualizacoes,
+            batch_size=max(2, min(8, len(training))))
+        replay.extend(traces)
+        diary[-1]["loss"] = last_loss
+        diary[-1]["replay"] = len(replay)
+        print(f"  treinou em {len(training)} resoluções próprias "
+              f"(lote de {len(traces)} novas + {len(replay_sample)} do replay; "
+              f"loss final {last_loss:.3f})")
 
-    probe("depois da experiência")
+    probe("depois da experiência", probe_seed)
     out = Path(args.saida)
     out.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"model": model.state_dict(), "genome": genome,
-                "vocab_size": tokenizer.vocab_size,
-                "tokenizer_chars": saved.get("tokenizer_chars"),
-                "steps_done": saved.get("steps_done", 0),
-                "preset": args.preset,
-                "diario_experiencia": diary}, out)
-    Path("data/diario-experiencia.json").write_text(
+    payload = {"model": model.state_dict(), "genome": genome,
+               "vocab_size": tokenizer.vocab_size,
+               "tokenizer_chars": saved.get("tokenizer_chars"),
+               "steps_done": saved.get("steps_done", 0),
+               "preset": args.preset,
+               "origem": str(ckpt_path),
+               "experiencia_formato": args.formato,
+               "diario_experiencia": diary}
+    if "curriculo_repeticoes" in saved:
+        payload["curriculo_repeticoes"] = saved["curriculo_repeticoes"]
+    if "dialogo_repeticoes" in saved:
+        payload["dialogo_repeticoes"] = saved["dialogo_repeticoes"]
+    torch.save(payload, out)
+    (out.parent / "diario-experiencia.json").write_text(
         json.dumps(diary, ensure_ascii=False, indent=2), encoding="utf-8")
     note = ("checkpoint de origem atualizado"
             if out.resolve() == ckpt_path.resolve()

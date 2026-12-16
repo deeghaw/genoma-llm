@@ -1,12 +1,15 @@
+import json
 import random
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from genoma_llm.dashboard import build_command, hidden_neuron_count
+from genoma_llm.dashboard import (build_chat_prompt, build_command,
+                                  hidden_neuron_count, read_corpus_status)
 from run_dialogue import dialogue_text
 
 
@@ -23,6 +26,16 @@ class DashboardCommandTests(unittest.TestCase):
             Path("data") / "checkpoint-experiencia.pt"
         ))
         self.assertIn("--manter-corpo", command)
+
+    def test_training_can_create_initial_body_without_checkpoint(self):
+        command = build_command("train", {"preset": "leve", "new": True})
+
+        self.assertEqual(command[1], "run_v4.py")
+        self.assertIn("--novo", command)
+        self.assertNotIn("--manter-corpo", command)
+        self.assertNotIn("--checkpoint", command)
+        with self.assertRaises(ValueError):
+            build_command("train", {"preset": "leve", "new": "sim"})
 
     def test_experience_and_dialogue_accept_a_selected_checkpoint(self):
         experience = build_command("experience", {
@@ -57,6 +70,123 @@ class DashboardCommandTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     build_command(action, payload)
 
+    def test_forage_commands_cover_initial_acquisition(self):
+        curation = build_command("forage", {
+            "mode": "curadoria", "source": "wikipedia", "limit": 20,
+        })
+        self.assertEqual(curation[1], "run_forage.py")
+        self.assertIn("--curadoria", curation)
+        self.assertEqual(curation[curation.index("--limite") + 1], "20")
+        self.assertEqual(curation[curation.index("--fonte") + 1], "wikipedia")
+
+        gutenberg = build_command("forage", {
+            "mode": "gutenberg", "limit": 5,
+        })
+        self.assertIn("--gutenberg", gutenberg)
+        self.assertNotIn("--fonte", gutenberg)
+
+        titles = build_command("forage", {
+            "mode": "titulos", "source": "wikibooks",
+            "titles": "Lógica; DNA", "limit": 3,
+        })
+        self.assertEqual(titles[titles.index("--titulos") + 1], "Lógica; DNA")
+        self.assertEqual(titles[titles.index("--fonte") + 1], "wikibooks")
+
+        search = build_command("forage", {
+            "mode": "busca", "query": "fotossíntese", "limit": 4,
+        })
+        self.assertEqual(search[search.index("--busca") + 1], "fotossíntese")
+
+        dump = build_command("forage", {
+            "mode": "dump", "limit": 50_000_000,
+        })
+        self.assertEqual(dump[1], "run_dump.py")
+        self.assertEqual(
+            dump[dump.index("--limite-caracteres") + 1], "50000000")
+
+    def test_forage_local_file_command_checks_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "livro.txt"
+            path.write_text("conteúdo confiável para estudo.",
+                            encoding="utf-8")
+            command = build_command("forage", {
+                "mode": "arquivo", "path": str(path), "title": "Livro",
+                "license": "CC BY 4.0", "author": "Autora",
+            })
+            self.assertEqual(command[command.index("--arquivo") + 1], str(path))
+            self.assertEqual(command[command.index("--titulo") + 1], "Livro")
+            self.assertEqual(command[command.index("--licenca") + 1],
+                             "CC BY 4.0")
+            self.assertEqual(command[command.index("--autor") + 1], "Autora")
+            self.assertEqual(
+                command[command.index("--min-caracteres") + 1], "200")
+
+        with self.assertRaises(FileNotFoundError):
+            build_command("forage", {
+                "mode": "arquivo", "path": "nao-existe.txt",
+                "title": "Livro", "license": "CC BY 4.0",
+            })
+
+    def test_forage_rejects_invalid_parameters(self):
+        cases = (
+            {"mode": "outro"},
+            {"mode": "curadoria", "limit": 0},
+            {"mode": "curadoria", "source": "invalido"},
+            {"mode": "titulos", "titles": "   "},
+            {"mode": "busca", "query": "x" * 201},
+            {"mode": "dump", "limit": 999},
+        )
+        for payload in cases:
+            with self.subTest(payload=payload):
+                with self.assertRaises(ValueError):
+                    build_command("forage", payload)
+
+    def test_read_corpus_status_summarizes_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "manifest.jsonl"
+            entries = [
+                {"pageid": 1, "title": "DNA", "chars": 100,
+                 "retrieved_at": "2026-01-01T00:00:00+00:00"},
+                {"pageid": 2, "title": "Dom Casmurro", "chars": 300,
+                 "source": "gutenberg.org",
+                 "retrieved_at": "2026-01-02T00:00:00+00:00"},
+            ]
+            manifest.write_text(
+                "\n".join(json.dumps(entry) for entry in entries) + "\n",
+                encoding="utf-8")
+            summary = read_corpus_status(manifest)
+
+            self.assertEqual(summary["texts"], 2)
+            self.assertEqual(summary["chars"], 400)
+            self.assertEqual(summary["sources"][0]["source"], "gutenberg.org")
+            self.assertEqual(summary["sources"][1]["source"],
+                             "pt.wikipedia.org")
+            self.assertEqual(summary["recent"][0]["title"], "Dom Casmurro")
+            self.assertEqual(len(summary["recent"]), 2)
+            self.assertIsNotNone(summary["updated_at"])
+
+            empty = read_corpus_status(Path(directory) / "missing.jsonl")
+            self.assertEqual(empty["texts"], 0)
+            self.assertEqual(empty["sources"], [])
+
+    def test_ui_exposes_acquisition_steps_and_workflow(self):
+        html = (Path(__file__).parent.parent / "ui" / "index.html").read_text(
+            encoding="utf-8")
+        for marker in (
+            'id="corpusTexts"',
+            'id="recentAcquisitions"',
+            'id="checkpointHint"',
+            'id="trainButton"',
+            'data-action="experience" data-requires-checkpoint="true"',
+            'data-action="forage" data-mode="dump"',
+            'data-action="forage" data-mode="curadoria"',
+            'data-action="forage" data-mode="gutenberg"',
+            'data-action="forage" data-mode="titulos"',
+            'data-action="forage" data-mode="busca"',
+            'data-action="forage" data-mode="arquivo"',
+        ):
+            self.assertIn(marker, html)
+
     def test_neuron_counter_uses_hidden_transformer_width(self):
         shape = SimpleNamespace(n_layer=4, d_model=64, ffn_dim=192)
 
@@ -67,3 +197,34 @@ class DashboardCommandTests(unittest.TestCase):
 
         self.assertIn("Usuário: Problema:", text)
         self.assertIn("\nMaria: ", text)
+
+    def test_chat_prompt_builds_dialogue_and_maria_start(self):
+        self.assertEqual(
+            build_chat_prompt([{"role": "user", "content": " Oi! "}]),
+            "Usuário: Oi!\nMaria:",
+        )
+        self.assertEqual(
+            build_chat_prompt([
+                {"role": "user", "content": "Oi!"},
+                {"role": "assistant", "content": "Olá!"},
+                {"role": "user", "content": "Tudo bem?"},
+            ]),
+            "Usuário: Oi!\nMaria: Olá!\nUsuário: Tudo bem?\nMaria:",
+        )
+        self.assertEqual(build_chat_prompt([], start=True), "Maria:")
+
+    def test_chat_prompt_rejects_invalid_conversation(self):
+        too_many = [{"role": "user", "content": "Oi"}] * 9
+        cases = (
+            ([], False),
+            ([{"role": "user", "content": "Oi"}], True),
+            ([{"role": "assistant", "content": "Olá"}], False),
+            ([{"role": "system", "content": "Oi"}], False),
+            ([{"role": "user", "content": 3}], False),
+            ([{"role": "user", "content": "x" * 1001}], False),
+            (too_many, False),
+        )
+        for messages, start in cases:
+            with self.subTest(messages=messages, start=start):
+                with self.assertRaises(ValueError):
+                    build_chat_prompt(messages, start=start)

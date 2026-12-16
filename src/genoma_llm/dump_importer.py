@@ -79,7 +79,7 @@ def import_dump(
         seen += 1
         if sample_every > 1 and seen % sample_every != 0:
             continue
-        if pageid in forager._seen or len(text) < min_chars:
+        if forager.has(pageid) or len(text) < min_chars:
             continue
         forager._store(Article(
             pageid=pageid,

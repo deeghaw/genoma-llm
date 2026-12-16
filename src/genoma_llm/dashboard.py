@@ -24,6 +24,10 @@ CHECKPOINTS = {
 } | {"checkpoint-experiencia.pt", "checkpoint-dialogo.pt"}
 EXPERIENCE_OUTPUT = "data/checkpoint-experiencia.pt"
 DIALOGUE_OUTPUT = "data/checkpoint-dialogo.pt"
+FORAGE_MODES = {"curadoria", "gutenberg", "titulos", "busca", "arquivo",
+                "dump"}
+WIKIMEDIA_PROJECTS = {"wikipedia", "wikisource", "wikibooks"}
+DEFAULT_CORPUS_SOURCE = "pt.wikipedia.org"
 
 
 def _integer(payload: dict, key: str, default: int,
@@ -50,6 +54,56 @@ def _checkpoint(payload: dict, preset: str) -> str:
     return name
 
 
+def _text(payload: dict, key: str, default=None, maximum: int = 500,
+          required: bool = True) -> str:
+    value = payload.get(key, default)
+    if value is None:
+        if required:
+            raise ValueError(f"{key} precisa ser informado.")
+        return ""
+    if not isinstance(value, str):
+        raise ValueError(f"{key} precisa ser texto.")
+    value = value.strip()
+    if required and not value:
+        raise ValueError(f"{key} não pode ficar vazio.")
+    if len(value) > maximum or "\n" in value or "\r" in value:
+        raise ValueError(f"{key} é longo demais ou contém quebra de linha.")
+    return value
+
+
+def _wikimedia_project(payload: dict) -> str:
+    value = payload.get("source", "wikipedia")
+    if not isinstance(value, str) or value not in WIKIMEDIA_PROJECTS:
+        raise ValueError("Projeto Wikimedia inválido.")
+    return value
+
+
+def build_chat_prompt(messages: list, start: bool = False) -> str:
+    """Monta o prompt do chat no mesmo formato ensinado em run_dialogue."""
+    if not isinstance(messages, list) or len(messages) > 8:
+        raise ValueError("Envie de 0 a 8 mensagens recentes para a conversa.")
+    if start and messages:
+        raise ValueError("Para a Maria iniciar, envie a conversa vazia.")
+    if not start and not messages:
+        raise ValueError("Envie de 1 a 8 mensagens recentes para a conversa.")
+    parts = []
+    for message in messages:
+        if not isinstance(message, dict) or message.get("role") not in {
+            "user", "assistant"
+        }:
+            raise ValueError("Papel de mensagem inválido.")
+        content = message.get("content")
+        if not isinstance(content, str) or len(content) > 1000:
+            raise ValueError("Cada mensagem deve ter até 1.000 caracteres.")
+        speaker = "Usuário" if message["role"] == "user" else "Maria"
+        parts.append(f"{speaker}: {content.strip()}\n")
+    if start:
+        return "Maria:"
+    if messages[-1].get("role") != "user":
+        raise ValueError("A última mensagem precisa ser do usuário.")
+    return "".join(parts) + "Maria:"
+
+
 def build_command(action: str, payload: dict) -> list[str]:
     """Monta argumentos fixos para scripts permitidos, sem shell."""
     if not isinstance(payload, dict):
@@ -69,6 +123,13 @@ def build_command(action: str, payload: dict) -> list[str]:
         ]
     if action == "train":
         preset = _preset(payload)
+        create_new = payload.get("new", False)
+        if not isinstance(create_new, bool):
+            raise ValueError("new precisa ser booleano.")
+        if create_new:
+            return [
+                sys.executable, "run_v4.py", "--preset", preset, "--novo",
+            ]
         checkpoint = _checkpoint(payload, preset)
         return [
             sys.executable, "run_v4.py", "--preset", preset,
@@ -94,12 +155,121 @@ def build_command(action: str, payload: dict) -> list[str]:
             "--saida", DIALOGUE_OUTPUT,
             "--passos", str(_integer(payload, "steps", 400, 50, 2000)),
         ]
+    if action == "forage":
+        mode = payload.get("mode")
+        if not isinstance(mode, str) or mode not in FORAGE_MODES:
+            raise ValueError("Modo de aquisição inválido.")
+        if mode == "arquivo":
+            path_value = _text(payload, "path", maximum=500)
+            if path_value.startswith("-"):
+                raise ValueError("Caminho de arquivo inválido.")
+            path = Path(path_value)
+            if not path.is_absolute():
+                path = PROJECT_ROOT / path
+            if not path.is_file():
+                raise FileNotFoundError(
+                    f"Arquivo não encontrado: {path_value}")
+            return [
+                sys.executable, "run_forage.py",
+                "--arquivo", str(path),
+                "--titulo", _text(payload, "title", maximum=200),
+                "--licenca", _text(payload, "license", maximum=200),
+                "--autor", _text(payload, "author", default="", maximum=200,
+                                  required=False),
+                "--min-caracteres", "200",
+            ]
+        if mode == "dump":
+            return [
+                sys.executable, "run_dump.py",
+                "--limite-caracteres", str(_integer(
+                    payload, "limit", 50_000_000,
+                    1_000_000, 1_000_000_000)),
+            ]
+        limit = _integer(payload, "limit", 10, 1, 200)
+        if mode == "gutenberg":
+            return [
+                sys.executable, "run_forage.py", "--gutenberg",
+                "--limite", str(limit),
+            ]
+        project = _wikimedia_project(payload)
+        command = [sys.executable, "run_forage.py"]
+        if mode == "curadoria":
+            command.append("--curadoria")
+        elif mode == "titulos":
+            command.extend([
+                "--titulos", _text(payload, "titles", maximum=2000),
+            ])
+        else:
+            command.extend([
+                "--busca", _text(payload, "query", maximum=200),
+            ])
+        command.extend(["--limite", str(limit), "--fonte", project])
+        return command
     raise ValueError("Ação desconhecida.")
 
 
 def hidden_neuron_count(shape) -> int:
     """Estima neurônios ocultos por camada (largura residual + FFN)."""
     return shape.n_layer * (shape.d_model + shape.ffn_dim)
+
+
+def read_corpus_status(manifest_path: Path) -> dict:
+    """Resume o manifest local sem carregar os textos do acervo."""
+    summary = {
+        "texts": 0,
+        "chars": 0,
+        "sources": [],
+        "recent": [],
+        "updated_at": None,
+    }
+    try:
+        stat = manifest_path.stat()
+    except OSError:
+        return summary
+    source_texts: dict[str, int] = {}
+    source_chars: dict[str, int] = {}
+    recent = deque(maxlen=5)
+    try:
+        with manifest_path.open(encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except (TypeError, ValueError):
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                source = entry.get("source") or DEFAULT_CORPUS_SOURCE
+                if not isinstance(source, str):
+                    source = DEFAULT_CORPUS_SOURCE
+                try:
+                    chars = int(entry.get("chars") or 0)
+                except (TypeError, ValueError):
+                    chars = 0
+                source_texts[source] = source_texts.get(source, 0) + 1
+                source_chars[source] = source_chars.get(source, 0) + chars
+                recent.append({
+                    "title": entry.get("title") or "(sem título)",
+                    "source": source,
+                    "chars": chars,
+                    "retrieved_at": entry.get("retrieved_at"),
+                })
+    except OSError:
+        return summary
+    summary["texts"] = sum(source_texts.values())
+    summary["chars"] = sum(source_chars.values())
+    summary["sources"] = [
+        {"source": source, "texts": source_texts[source],
+         "chars": source_chars[source]}
+        for source in sorted(source_texts,
+                             key=lambda name: (-source_chars[name], name))
+    ]
+    summary["recent"] = list(reversed(recent))
+    summary["updated_at"] = datetime.fromtimestamp(
+        stat.st_mtime).astimezone().isoformat()
+    return summary
 
 
 class DashboardState:
@@ -116,6 +286,8 @@ class DashboardState:
         self.loaded_checkpoint: str | None = None
         self.model_parameters = 0
         self.activity_hooks = []
+        self._corpus_stamp: tuple[int, int] | None = None
+        self._corpus_cache: dict | None = None
 
     def _event(self, kind: str, text: str) -> None:
         self.next_event_id += 1
@@ -143,9 +315,11 @@ class DashboardState:
             if self.process is not None and self.process.poll() is None:
                 raise RuntimeError("Já existe uma tarefa em execução.")
             if action in {"train", "experience", "dialogue"}:
-                checkpoint = _checkpoint(payload, payload.get("preset", "metade"))
-                if not (PROJECT_ROOT / "data" / checkpoint).is_file():
-                    raise FileNotFoundError(f"Checkpoint não encontrado: {checkpoint}")
+                create_new = action == "train" and payload.get("new") is True
+                if not create_new:
+                    checkpoint = _checkpoint(payload, payload.get("preset", "metade"))
+                    if not (PROJECT_ROOT / "data" / checkpoint).is_file():
+                        raise FileNotFoundError(f"Checkpoint não encontrado: {checkpoint}")
             self._release_model()
             env = os.environ.copy()
             env["PYTHONUNBUFFERED"] = "1"
@@ -208,6 +382,18 @@ class DashboardState:
         with self.lock:
             return [event for event in self.events if event["id"] > after]
 
+    def _corpus(self) -> dict:
+        manifest = PROJECT_ROOT / "data" / "wiki" / "manifest.jsonl"
+        try:
+            stat = manifest.stat()
+        except OSError:
+            return read_corpus_status(manifest)
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        if stamp != self._corpus_stamp:
+            self._corpus_cache = read_corpus_status(manifest)
+            self._corpus_stamp = stamp
+        return self._corpus_cache or read_corpus_status(manifest)
+
     def status(self) -> dict:
         with self.lock:
             checkpoints = []
@@ -233,6 +419,7 @@ class DashboardState:
             return {
                 "job": dict(self.job) if self.job else None,
                 "checkpoints": checkpoints,
+                "corpus": self._corpus(),
                 "model": loaded,
                 "log_cursor": self.next_event_id,
             }
@@ -293,9 +480,11 @@ class DashboardState:
     def chat(self, payload: dict) -> dict:
         if not isinstance(payload, dict):
             raise ValueError("A mensagem precisa ser um objeto JSON.")
-        messages = payload.get("messages")
-        if not isinstance(messages, list) or not messages or len(messages) > 8:
-            raise ValueError("Envie de 1 a 8 mensagens recentes para a conversa.")
+        start = payload.get("start", False)
+        if not isinstance(start, bool):
+            raise ValueError("start precisa ser booleano.")
+        messages = payload.get("messages", []) if start else payload.get("messages")
+        prompt = build_chat_prompt(messages, start=start)
         temperature = payload.get("temperature", 0.8)
         if (isinstance(temperature, bool) or not isinstance(temperature, (int, float))
                 or not math.isfinite(temperature) or not 0.1 <= temperature <= 1.5):
@@ -307,25 +496,6 @@ class DashboardState:
                 raise RuntimeError("O chat fica pausado enquanto há treino em execução.")
             if self.model is None:
                 raise RuntimeError("Inicie um checkpoint antes de conversar.")
-            if not isinstance(messages[-1], dict) or messages[-1].get("role") != "user":
-                raise ValueError("A última mensagem precisa ser do usuário.")
-            parts = []
-            for message in messages:
-                if not isinstance(message, dict) or message.get("role") not in {
-                    "user", "assistant"
-                }:
-                    raise ValueError("Papel de mensagem inválido.")
-                content = message.get("content")
-                if not isinstance(content, str) or len(content) > 1000:
-                    raise ValueError("Cada mensagem deve ter até 1.000 caracteres.")
-                if message["role"] == "user":
-                    speaker = "Usuário"
-                    if not content.lstrip().startswith("Problema:"):
-                        content = f"Problema: {content}"
-                else:
-                    speaker = "Maria"
-                parts.append(f"{speaker}: {content.strip()}\n")
-            prompt = "".join(parts) + "Maria:"
             torch = __import__("torch")
             prompt_ids = self.tokenizer.encode(prompt)
             ids = prompt_ids[-max(1, self.shape.context - 1):]
@@ -347,7 +517,11 @@ class DashboardState:
                 if "\nUsuário:" in text or "\nMaria:" in text:
                     break
 
-            response = self.tokenizer.decode(generated).strip()
+            response = self.tokenizer.decode(generated)
+            for marker in ("\nUsuário:", "\nMaria:"):
+                if marker in response:
+                    response = response.split(marker)[0]
+            response = response.strip()
             layers = self.shape.n_layer
             if token_activity:
                 activity = torch.stack([
