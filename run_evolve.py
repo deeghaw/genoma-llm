@@ -3,9 +3,13 @@
 População de genomas, cada um nasce num transformer do mesmo orçamento,
 treina poucos passos no acervo e é avaliado por:
   fitness = loss de validação - 0,5 * nota da prova de raciocínio
-(menor é melhor; a prova usa semente nova a cada geração para ninguém
-decorar o exame). Os melhores cruzam e mutam. O genoma vencedor vai
-para data/genome-evoluido.json e o run_v4.py passa a usá-lo.
+(menor é melhor; a prova usa a mesma semente para todos os indivíduos
+de uma geração — comparação pareada — e semente nova na geração
+seguinte, para ninguém decorar o exame). O batch se ajusta ao contexto
+para todos lerem o mesmo número de tokens por passo: com batch fixo,
+contexto 1024 lia 8x mais que contexto 128 nos mesmos passos, e a
+seleção premiava quem comeu mais. Os melhores cruzam e mutam. O genoma
+vencedor vai para data/genome-evoluido.json e o run_v4.py passa a usá-lo.
 
 Uso:
     py run_evolve.py                 (população 6, 3 gerações, leve)
@@ -24,7 +28,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from genoma_llm.bpe import BPETokenizer
 from genoma_llm.reasoning import make_questions, score_questions
-from genoma_llm.transformer_genome import crossover, develop, mutate, random_genome
+from genoma_llm.transformer_genome import (batch_for_context, crossover,
+                                           develop, mutate, random_genome)
 from genoma_llm.wiki_forager import WikiForager
 from run_v4 import build_model
 
@@ -64,15 +69,18 @@ def main() -> None:
         population[0] = json.loads(saved.read_text(encoding="utf-8"))["genome"]
         print("campeão anterior entra na população")
 
-    def evaluate(genome, generation):
+    def evaluate(genome, generation, proof_seed):
         shape = develop(genome, args.orcamento_kib, tokenizer.vocab_size)
         torch.manual_seed(args.seed + generation)
         model = build_model(shape, tokenizer.vocab_size).to(device)
         optimizer = torch.optim.AdamW(model.parameters(), lr=shape.learning_rate,
                                       weight_decay=0.01)
         gen = torch.Generator().manual_seed(args.seed)
+        # Tokens por passo constantes entre contextos (ver docstring):
+        # contexto 128 -> batch 64, 256 -> 32, 512 -> 16, 1024 -> 8.
+        batch_size = batch_for_context(shape.context)
 
-        def batch(data, size=16):
+        def batch(data, size=batch_size):
             starts = torch.randint(0, len(data) - shape.context - 1, (size,),
                                    generator=gen)
             x = torch.stack([data[s:s + shape.context] for s in starts])
@@ -105,10 +113,10 @@ def main() -> None:
                            for i, t in enumerate(c_ids)) / max(1, len(c_ids))
 
             prova = score_questions(
-                make_questions(seed=rng.randint(0, 10**9), per_kind=20), logprob)
+                make_questions(seed=proof_seed, per_kind=20), logprob)
         fitness = val - 0.5 * prova["nota"]
-        print(f"  {shape.describe()} | val {val:.3f} prova {prova['nota']:.0%} "
-              f"fitness {fitness:.3f}")
+        print(f"  {shape.describe()} batch={batch_size} | val {val:.3f} "
+              f"prova {prova['nota']:.0%} fitness {fitness:.3f}")
         del model
         if device == "cuda":
             torch.cuda.empty_cache()
@@ -116,9 +124,13 @@ def main() -> None:
 
     best_genome, best_fitness = None, float("inf")
     for generation in range(args.geracoes):
-        print(f"geração {generation}:")
+        # Mesma prova para toda a geração (pareada); semente nova na
+        # próxima, para o elite não decorar o exame ao ser reavaliado.
+        proof_seed = rng.randint(0, 10**9)
+        print(f"geração {generation} (semente da prova: {proof_seed}):")
         started = time.time()
-        scored = sorted(((evaluate(g, generation), g) for g in population),
+        scored = sorted(((evaluate(g, generation, proof_seed), g)
+                         for g in population),
                         key=lambda pair: pair[0])
         print(f"  melhor fitness {scored[0][0]:.3f} ({time.time() - started:.0f}s)")
         if scored[0][0] < best_fitness:

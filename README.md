@@ -224,15 +224,38 @@ py run_v4.py --preset leve    # smoke test no acervo atual
 py run_v4.py --preset metade  # 64 MiB de orçamento, metade da VRAM
 ```
 
+Para encher a biblioteca sem engasgar na API, há o importador do dump
+oficial offline da Wikipedia PT (baixa uma vez, importa em streaming
+para o mesmo acervo/manifest, sem reler o que já foi lido):
+
+```powershell
+py run_dump.py   # ~2,6 GiB uma vez; importa 50 milhões de caracteres
+```
+
 A criatura tem memória: cada rodada salva checkpoint em
 `data/checkpoint-<preset>.pt` (fora do git) e a próxima continua de
 onde parou, em vez de recomeçar do zero; `--novo` apaga esse passado.
-Se o acervo crescer 50% desde o treino do tokenizer, ele retreina
-sozinho (e o checkpoint antigo é descartado, pois os ids mudam).
-No fim de cada rodada ela faz uma prova de raciocínio gerada por
-regra (aritmética, sequência, comparação, silogismo; nunca entra no
-treino): nota é a fração em que ela prefere a continuação certa à
-errada — 50% é chute entre duas.
+O checkpoint guarda o melhor ponto de validação (não o estado
+sobreajustado) e a parada antecipada corta o treino quando a validação
+para de melhorar. Se o acervo crescer 50% desde o treino do tokenizer,
+ele retreina sozinho e a memória é transplantada para o vocabulário
+novo pelos tokens com os mesmos bytes — ela troca de vocabulário sem
+esquecer a infância. (Trocar de corpo, via genoma evoluído novo, ainda
+recomeça os pesos: é troca de geração.)
 
-Próxima peça: evolução do genoma do transformer com fitness =
-perplexidade no acervo + nota da prova.
+No fim de cada rodada ela faz uma prova de raciocínio de 200 questões
+geradas por regra, com semente nova a cada rodada (aritmética,
+sequência, comparação, silogismo e problemas de duas etapas; nunca
+entra no treino): nota é a fração em que ela prefere a continuação
+certa à errada — 50% é chute entre duas, e o p-valor contra o chute é
+impresso junto.
+
+O corpo evolui: `py run_evolve.py` roda seleção sobre o genoma do
+transformer (população, crossover, mutação, elitismo), com fitness =
+loss de validação − 0,5 × nota da prova, e salva o vencedor em
+`data/genome-evoluido.json` para o `run_v4.py` usar. A comparação é
+pareada (mesma prova para toda a geração) e com tokens por passo
+constantes entre contextos, para a seleção não premiar simplesmente
+quem leu mais. Leitura e raciocínio são medidos separados de propósito:
+crescer não é o mesmo que ficar mais inteligente, e o fitness precisa
+enxergar os dois.

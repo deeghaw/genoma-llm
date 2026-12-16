@@ -90,6 +90,18 @@ def develop(genome: dict[str, float], budget_kib: int, vocab_size: int) -> Trans
     )
 
 
+def batch_for_context(context: int, token_budget: int = 8192) -> int:
+    """Batch que mantém os tokens por passo constantes entre contextos.
+
+    Sem isto, comparar genomas após o mesmo número de passos é injusto:
+    com batch fixo, um genoma de contexto 1024 lê 8x mais tokens por
+    passo que um de contexto 128, e a seleção premia quem comeu mais,
+    não quem aprende melhor. Com o orçamento de tokens fixo, todos
+    leem a mesma quantidade; o que muda é só a forma do corpo.
+    """
+    return max(2, token_budget // max(1, context))
+
+
 def crossover(a: dict[str, float], b: dict[str, float],
               rng: random.Random) -> dict[str, float]:
     """Filho herda cada gene de um dos pais, com média ocasional."""
