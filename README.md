@@ -277,10 +277,10 @@ adicionar uma habilidade executável:
    uso estiverem bem definidas; o teste manual pela interface não depende
    de alterar o Transformer.
 
-Esta versão usa somente execução e recuperação locais. A aquisição
-automática de habilidades com professor Google ainda não está habilitada;
-não há envio de tarefas ou dados locais a serviços externos. As métricas
-das habilidades também não são convertidas em fitness genético: como
+Fora do modo aula Gemini, a aplicação usa somente execução e recuperação
+locais; a aquisição automática de código para habilidades ainda não está
+habilitada. As métricas das habilidades também não são convertidas em
+fitness genético: como
 essas duas habilidades são código determinístico independente do genoma,
 isso não mediria uma melhoria neural. A evolução existente continua
 comparando loss de validação com uma prova de raciocínio de questões
@@ -316,6 +316,27 @@ organiza o trabalho em passos:
 - **Deixar a Maria iniciar**: botão no chat que envia `start: true` e
   pede uma abertura (`Maria:`); também há sugestões clicáveis de
   mensagens (saudação, nome, capacidades, conta simples, agradecimento).
+
+### Modo aula com Gemini
+
+No topo da interface, informe uma chave da Gemini API, o tema, o modelo e o
+nível desejado e inicialize um checkpoint local da Maria. O Gemini monta a
+aula progressiva; a própria Maria responde às cinco questões usando esse
+checkpoint, e o Gemini corrige as respostas. Só libera o próximo nível com
+pelo menos 80%; abaixo disso, a aula seguinte reforça os pontos que precisam
+de revisão. O modelo principal é `gemini-3.5-flash-lite`, seguido por
+`gemini-3.1-flash-lite` e `gemini-2.5-flash-lite` como fallbacks. O
+identificador principal pode ser trocado por outro modelo Gemini habilitado
+para a sua chave; a cadeia de fallback permanece ativa.
+
+A chave permanece somente na memória do servidor durante a sessão, não é
+gravada em arquivo nem incluída nos logs, e é removida ao encerrar a aula ou
+o servidor. As chamadas usam `store=false`; o tema, o conteúdo da aula, as
+respostas geradas pela Maria e, quando encontrados, trechos e citações do
+acervo local são enviados ao Google para gerar e corrigir as aulas. O avanço
+entre níveis e a adaptação às respostas valem para a sessão ativa; a avaliação
+não modifica automaticamente pesos ou checkpoints da Maria. Para treinar o
+modelo local, use separadamente o fluxo de treino e seus checkpoints explícitos.
 
 O chat usa o formato `Usuário: ...\nMaria:` e aceita português natural,
 sem forçar o prefixo `Problema:`; tarefas de matemática podem ser

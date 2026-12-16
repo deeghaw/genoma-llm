@@ -212,8 +212,19 @@ class DashboardCommandTests(unittest.TestCase):
             'id="skillList"',
             'id="skillTestForm"',
             'id="skillChoice"',
+            'id="geminiApiKey"',
+            'id="classroomTopic"',
+            'id="classroomTarget"',
+            'id="classroomQuestions"',
+            "Maria local · Gemini",
+            "Maria responder e avaliar",
+            'value="gemini-3.5-flash-lite"',
+            "3.1 e 2.5 Flash Lite",
+            '"/api/classroom/assessment"',
         ):
             self.assertIn(marker, html)
+        self.assertNotIn('id="classroomAssessmentForm"', html)
+        self.assertNotIn('id="classroomAssessButton"', html)
 
     def test_neuron_counter_uses_hidden_transformer_width(self):
         shape = SimpleNamespace(n_layer=4, d_model=64, ffn_dim=192)

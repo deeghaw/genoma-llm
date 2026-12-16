@@ -15,8 +15,15 @@ import threading
 import traceback
 from urllib.parse import parse_qs, urlsplit
 
+from genoma_llm.classroom import (
+    DEFAULT_MODEL,
+    GeminiAPIError,
+    GeminiTutor,
+    LearningSession,
+)
 from genoma_llm.skill_router import SkillRouter
 from genoma_llm.skills import SkillCatalog, build_default_catalog
+from genoma_llm.skills.research import LocalResearchSkill
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -294,6 +301,8 @@ class DashboardState:
         self.loaded_checkpoint: str | None = None
         self.model_parameters = 0
         self.activity_hooks = []
+        self.classroom_lock = threading.RLock()
+        self.classroom: LearningSession | None = None
         self._corpus_stamp: tuple[int, int] | None = None
         self._corpus_cache: dict | None = None
         self.skill_catalog = skill_catalog or build_default_catalog(
@@ -309,6 +318,194 @@ class DashboardState:
             "kind": kind,
             "text": text.rstrip("\r\n"),
         })
+
+    def _classroom_log(self, text: str) -> None:
+        message = f"[Aula] {text}"
+        print(message, flush=True)
+        with self.lock:
+            self._event("status", message)
+
+    def _classroom_context(self, topic: str) -> str:
+        research = LocalResearchSkill(PROJECT_ROOT / "data" / "wiki")
+        try:
+            result = research.run(topic)
+        except ValueError as error:
+            if str(error) != "A consulta precisa conter termos pesquisáveis.":
+                raise
+            self._classroom_log(
+                "Tema sem termos pesquisáveis no acervo local; seguindo com o Gemini."
+            )
+            return ""
+        return result.text[:6000] if result.success else ""
+
+    def _generate_classroom_lesson(self, session: LearningSession) -> dict:
+        snapshot = session.snapshot()
+        level = snapshot["level"]
+        self._classroom_log(
+            f"Nível {level}/{session.target_level}: preparando aula com "
+            f"{session.model}."
+        )
+        context = self._classroom_context(session.topic)
+        if context:
+            self._classroom_log("Trechos do acervo local incluídos no contexto enviado ao Gemini.")
+        previous_model = session.model
+        lesson = session.generate_lesson(context)
+        self._log_classroom_model(session, previous_model, "Aula")
+        self._classroom_log(
+            f"Aula pronta · {len(lesson['questions'])} questões."
+        )
+        assessment = self._classroom_self_assessment(session)
+        return {
+            "course": session.snapshot(),
+            "lesson": lesson,
+            "assessment": assessment,
+        }
+
+    def _classroom_self_assessment(self, session: LearningSession) -> dict:
+        lesson = session.public_lesson()
+        if lesson is None:
+            raise RuntimeError("A Maria precisa de uma aula antes de responder.")
+        questions = session.assessment_questions()
+        level = session.snapshot()["level"]
+        session.set_generating(True)
+        try:
+            answers = []
+            key_points = "; ".join(point[:200] for point in lesson["key_points"])
+            explanation = lesson["explanation"][:1200]
+            for index, question in enumerate(questions, 1):
+                self._classroom_log(
+                    f"Maria respondendo questão {index}/{len(questions)} "
+                    f"do nível {level}."
+                )
+                prompt = (
+                    f"Usuário: Você é Maria, a IA em formação. Está estudando "
+                    f"{session.topic}, nível {level}. Responda à questão com "
+                    "o que aprendeu na aula; não invente uma resposta quando "
+                    "não souber.\n"
+                    f"Aula:\n{explanation}\nPontos-chave: {key_points}\n"
+                    f"Usuário: Questão {index}: {question['question']}\nMaria:"
+                )
+                with self.lock:
+                    if self.process is not None and self.process.poll() is None:
+                        raise RuntimeError(
+                            "O treinamento iniciou durante a aula; interrompa-o "
+                            "antes de continuar."
+                        )
+                    if self.model is None:
+                        raise RuntimeError(
+                            "Carregue um checkpoint da Maria antes da avaliação."
+                        )
+                    generated = self._generate_response(
+                        prompt, max_tokens=120, temperature=0.7,
+                    )
+                answer = generated.get("response")
+                if not isinstance(answer, str) or not answer.strip():
+                    raise RuntimeError(
+                        f"A Maria não gerou resposta para a questão {index}."
+                    )
+                answers.append(answer.strip()[:2000])
+
+            previous_model = session.model
+            self._classroom_log(
+                f"Gemini corrigindo as respostas geradas pela Maria no nível {level}."
+            )
+            result = session.assess(answers)
+            self._log_classroom_model(session, previous_model, "Avaliação")
+            self._classroom_log(
+                f"Avaliação nível {level}: {result['score']}% "
+                f"({'aprovado' if result['passed'] else 'revisão necessária'})."
+            )
+            if result["completed"]:
+                self._classroom_log("Meta de aprendizagem concluída.")
+            elif result["passed"]:
+                self._classroom_log(
+                    f"Nível {result['current_level']} liberado."
+                )
+            else:
+                self._classroom_log("A Maria precisa revisar este nível.")
+            return result
+        finally:
+            session.set_generating(False)
+
+    def _log_classroom_model(self, session: LearningSession,
+                             previous_model: str, phase: str) -> None:
+        primary_model = session.tutor.primary_model
+        if session.model != primary_model:
+            self._classroom_log(
+                f"{phase}: {primary_model} indisponível; fallback "
+                f"{session.model} ativado."
+            )
+        elif previous_model != primary_model:
+            self._classroom_log(
+                f"{phase}: modelo principal {primary_model} voltou a responder."
+            )
+
+    def start_classroom(self, payload: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Os parâmetros da aula precisam ser um objeto JSON.")
+        api_key = _text(payload, "api_key", maximum=500)
+        topic = _text(payload, "topic", maximum=200)
+        target_level = _integer(payload, "target_level", 3, 1, 5)
+        model = _text(
+            payload, "model", default=DEFAULT_MODEL, maximum=100,
+            required=False,
+        ) or DEFAULT_MODEL
+        tutor = GeminiTutor(api_key, model)
+        session = LearningSession(topic, target_level, tutor)
+        with self.classroom_lock:
+            with self.lock:
+                if self.process is not None and self.process.poll() is None:
+                    raise RuntimeError(
+                        "Aguarde o treinamento terminar antes de iniciar a aula."
+                    )
+                if self.model is None:
+                    raise RuntimeError(
+                        "Inicialize um checkpoint local da Maria antes do modo aula."
+                    )
+                self.classroom = session
+            self._classroom_log(
+                f"Sessão iniciada: meta nível {target_level}, modelo {model}. "
+                "A chave não será registrada."
+            )
+            try:
+                return self._generate_classroom_lesson(session)
+            except Exception:
+                if session.public_lesson() is None:
+                    with self.lock:
+                        self.classroom = None
+                    self._classroom_log(
+                        "Não foi possível gerar a aula; sessão encerrada."
+                    )
+                else:
+                    self._classroom_log(
+                        "Falha no ciclo; a sessão foi mantida para nova tentativa."
+                    )
+                raise
+
+    def classroom_lesson(self) -> dict:
+        with self.classroom_lock:
+            if self.classroom is None:
+                raise RuntimeError("Inicie uma sessão de aula primeiro.")
+            return self._generate_classroom_lesson(self.classroom)
+
+    def classroom_assessment(self) -> dict:
+        with self.classroom_lock:
+            if self.classroom is None:
+                raise RuntimeError("Inicie uma sessão de aula primeiro.")
+            session = self.classroom
+            result = self._classroom_self_assessment(session)
+            return {"course": session.snapshot(), "assessment": result}
+
+    def stop_classroom(self) -> dict:
+        with self.classroom_lock:
+            if self.classroom is None:
+                raise RuntimeError("Não há aula ativa.")
+            with self.lock:
+                self.classroom = None
+            self._classroom_log(
+                "Sessão encerrada; a chave foi removida da memória."
+            )
+            return {"active": False}
 
     def _release_model(self) -> None:
         self.activity_hooks.clear()
@@ -326,6 +523,10 @@ class DashboardState:
     def start_job(self, action: str, payload: dict) -> dict:
         command = build_command(action, payload)
         with self.lock:
+            if self.classroom is not None:
+                raise RuntimeError(
+                    "Encerre a aula antes de iniciar outro processo de treinamento."
+                )
             if self.process is not None and self.process.poll() is None:
                 raise RuntimeError("Já existe uma tarefa em execução.")
             if action in {"train", "experience", "dialogue"}:
@@ -436,6 +637,9 @@ class DashboardState:
                 "corpus": self._corpus(),
                 "model": loaded,
                 "skills": self.skill_catalog.list_skills(),
+                "classroom": (
+                    self.classroom.snapshot() if self.classroom else None
+                ),
                 "log_cursor": self.next_event_id,
             }
 
@@ -467,6 +671,10 @@ class DashboardState:
         if not path.is_file():
             raise FileNotFoundError(f"Checkpoint não encontrado: {checkpoint}")
         with self.lock:
+            if self.classroom is not None:
+                raise RuntimeError(
+                    "Encerre a aula antes de trocar o checkpoint da Maria."
+                )
             if self.process is not None and self.process.poll() is None:
                 raise RuntimeError("Aguarde a tarefa atual terminar antes de iniciar o modelo.")
             self._release_model()
@@ -741,6 +949,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json(200, STATE.chat(payload))
             elif route == "/api/skills/test":
                 self._json(200, STATE.test_skill(payload))
+            elif route == "/api/classroom/start":
+                self._json(200, STATE.start_classroom(payload))
+            elif route == "/api/classroom/lesson":
+                self._json(200, STATE.classroom_lesson())
+            elif route == "/api/classroom/assessment":
+                self._json(200, STATE.classroom_assessment())
+            elif route == "/api/classroom/stop":
+                self._json(200, STATE.stop_classroom())
             elif route == "/api/stop":
                 self._json(200, {"job": STATE.stop_job()})
             else:
@@ -749,6 +965,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._json(400, {"error": str(exc)})
         except FileNotFoundError as exc:
             self._json(404, {"error": str(exc)})
+        except GeminiAPIError as exc:
+            self._json(502, {"error": str(exc)})
         except RuntimeError as exc:
             self._json(409, {"error": str(exc)})
         except Exception as exc:

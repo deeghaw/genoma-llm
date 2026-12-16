@@ -228,6 +228,23 @@
     .skill-test { display: grid; gap: 9px; margin-top: 14px; }
     .skill-result { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 12px; color: #c8d8d1; font-size: 12px; }
     .skill-result:empty { display: none; }
+    .classroom-panel { margin-bottom: 16px; }
+    .classroom-form { display: grid; gap: 12px; }
+    .classroom-progress {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 13px; margin-bottom: 14px;
+      border: 1px solid #2a3a35; border-radius: 10px; background: #101a17;
+    }
+    .classroom-progress strong { color: var(--mint); }
+    .classroom-lesson { white-space: pre-wrap; overflow-wrap: anywhere; color: #c8d8d1; margin: 10px 0; }
+    .classroom-points { color: #c8d8d1; padding-left: 20px; }
+    .classroom-points li { margin-top: 5px; }
+    .classroom-questions { display: grid; gap: 12px; margin-top: 14px; }
+    .classroom-question { border: 1px solid #27353a; border-radius: 10px; background: #10181b; padding: 12px; }
+    .classroom-question p { color: #d3e2dc; font-size: 12px; }
+    .classroom-result { white-space: pre-wrap; color: #c8d8d1; margin: 12px 0; }
+    .classroom-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
+    .classroom-disclosure { color: var(--muted); font-size: 11px; }
     .monitor { margin-top: 16px; }
     .chart-wrap { height: 215px; position: relative; }
     canvas { width: 100%; height: 100%; }
@@ -310,6 +327,59 @@
       <span>03 · Treino</span><b>→</b><span>04 · Experiência</span><b>→</b>
       <span>05 · Diálogo</span><b>→</b><span>06 · Conversa</span>
     </div>
+
+    <article class="panel classroom-panel">
+      <div class="panel-head">
+        <div>
+          <div class="eyebrow">Modo aula · Gemini</div>
+          <h2>Ensino intensivo por níveis</h2>
+          <p class="panel-description">A Maria responde usando o checkpoint local; Gemini 3.5 Flash Lite ensina e corrige, com fallback para 3.1 e 2.5 Flash Lite. São cinco níveis; é preciso atingir 80% para avançar.</p>
+        </div>
+        <span id="classroomTag" class="tag">Nenhuma aula ativa</span>
+      </div>
+      <div id="classroomSetup" class="classroom-form">
+        <div class="controls-grid">
+          <div class="control">
+            <label for="geminiApiKey">Chave da API Gemini</label>
+            <input id="geminiApiKey" type="password" autocomplete="new-password" maxlength="500" placeholder="Cole sua chave; ela fica somente na memória desta sessão">
+          </div>
+          <div class="control">
+            <label for="geminiModel">Modelo</label>
+            <input id="geminiModel" value="gemini-3.5-flash-lite" maxlength="100" spellcheck="false">
+          </div>
+          <div class="control">
+            <label for="classroomTopic">Tema de estudo</label>
+            <input id="classroomTopic" maxlength="200" placeholder="Ex.: fundamentos de biologia molecular">
+          </div>
+          <div class="control">
+            <label for="classroomTarget">Nível desejado</label>
+            <select id="classroomTarget">
+              <option value="1">1 · Fundamentos</option>
+              <option value="2">2 · Conexões</option>
+              <option value="3" selected>3 · Aplicação</option>
+              <option value="4">4 · Análise</option>
+              <option value="5">5 · Síntese</option>
+            </select>
+          </div>
+        </div>
+        <div class="classroom-actions">
+          <button id="classroomStartButton" class="button" type="button">Iniciar modo aula</button>
+        </div>
+        <p class="classroom-disclosure">Inicialize um checkpoint da Maria na seção “Inicializar o modelo” antes de começar. A Maria gera as respostas localmente; o tema, o material da aula, as respostas dela e trechos locais encontrados são enviados ao Google Gemini para ensino e correção. A chave não é gravada em arquivo nem exibida nos logs. A aula não altera automaticamente os pesos ou checkpoints.</p>
+      </div>
+      <div id="classroomActive" hidden>
+        <div id="classroomProgress" class="classroom-progress" aria-live="polite"></div>
+        <h3 id="classroomLessonTitle"></h3>
+        <div id="classroomExplanation" class="classroom-lesson"></div>
+        <ul id="classroomPoints" class="classroom-points"></ul>
+        <div id="classroomQuestions" class="classroom-questions"></div>
+        <div id="classroomAssessmentResult" class="classroom-result" role="status" aria-live="polite"></div>
+        <div class="classroom-actions">
+          <button id="classroomNextButton" class="button secondary" type="button" hidden>Próxima aula</button>
+          <button id="classroomStopButton" class="button danger" type="button">Encerrar aula</button>
+        </div>
+      </div>
+    </article>
 
     <section class="grid stats" aria-label="Métricas do modelo">
       <article class="stat">
@@ -636,6 +706,9 @@
     let latestLayers = 0;
     let sending = false;
     let lastSkillSignature = "";
+    let lastClassroomSignature = "";
+    let classroomBusy = false;
+    let currentClassroom = null;
 
     function showError(message) {
       const box = $("errorBanner");
@@ -738,9 +811,93 @@
         }
       }
     }
+    function renderClassroom(course) {
+      const signature = JSON.stringify(course);
+      if (signature === lastClassroomSignature) return;
+      lastClassroomSignature = signature;
+      currentClassroom = course;
+      const setup = $("classroomSetup");
+      const active = $("classroomActive");
+      const tag = $("classroomTag");
+      if (!course || !course.active) {
+        setup.hidden = false;
+        active.hidden = true;
+        tag.textContent = "Nenhuma aula ativa";
+        tag.classList.remove("ready");
+        return;
+      }
+      setup.hidden = true;
+      active.hidden = false;
+      tag.textContent = course.completed ? "Trilha concluída" : `Nível ${course.level}/${course.target_level}`;
+      tag.classList.toggle("ready", course.completed);
+
+      const progress = $("classroomProgress");
+      progress.replaceChildren();
+      const summary = document.createElement("span");
+      summary.textContent = `${course.topic} · Maria local · Gemini ${course.model}`;
+      const level = document.createElement("strong");
+      level.textContent = course.completed
+        ? `Meta atingida · ${course.target_level}/${course.target_level}`
+        : `Nível ${course.level}/${course.target_level} · ${course.level_name}`;
+      progress.append(summary, level);
+
+      const lesson = course.lesson;
+      $("classroomLessonTitle").textContent = lesson
+        ? lesson.title
+        : course.completed ? "Trilha concluída" : course.generating ? "Preparando aula..." : "Aguardando próxima aula";
+      $("classroomExplanation").textContent = lesson
+        ? lesson.explanation
+        : course.completed ? "A meta definida foi alcançada." : "";
+      const points = $("classroomPoints");
+      points.replaceChildren();
+      for (const point of lesson?.key_points || []) {
+        const item = document.createElement("li");
+        item.textContent = point;
+        points.append(item);
+      }
+      const questions = $("classroomQuestions");
+      questions.replaceChildren();
+      for (const [index, question] of (lesson?.questions || []).entries()) {
+        const card = document.createElement("div");
+        card.className = "classroom-question";
+        const prompt = document.createElement("p");
+        prompt.textContent = `${index + 1}. ${question.question}`;
+        card.append(prompt);
+        questions.append(card);
+      }
+      const resultBox = $("classroomAssessmentResult");
+      resultBox.textContent = "";
+      if (course.last_assessment) {
+        const assessment = course.last_assessment;
+        const lines = [
+          `Nível ${assessment.level}: ${assessment.score}% — ${assessment.passed ? "aprovado" : "revisão necessária"}.`
+        ];
+        for (const item of assessment.results) {
+          lines.push(
+            `${item.score}% · ${item.question}`,
+            `Maria: ${item.answer}`,
+            `Correção: ${item.feedback}`,
+            ""
+          );
+        }
+        resultBox.textContent = lines.join("\n");
+      } else if (course.completed) {
+        resultBox.textContent = `Parabéns! A meta de nível ${course.target_level} foi concluída.`;
+      }
+      const next = $("classroomNextButton");
+      next.hidden = course.completed || course.generating;
+      next.textContent = course.awaiting_assessment
+        ? "Maria responder e avaliar"
+        : course.last_assessment?.passed
+          ? "Próxima aula"
+          : "Reestudar e repetir";
+      next.disabled = classroomBusy || course.generating;
+      $("classroomStopButton").disabled = classroomBusy;
+    }
     function renderStatus(status) {
       checkpointsToSelect(status.checkpoints);
       renderCorpus(status.corpus);
+      renderClassroom(status.classroom);
       $("checkpointCount").textContent = numberFormat.format(status.checkpoints.length);
       renderSkills(status.skills || []);
       const hasCheckpoint = status.checkpoints.length > 0;
@@ -1058,6 +1215,70 @@
         showError(error.message);
       } finally {
         button.disabled = false;
+      }
+    });
+    function setClassroomBusy(busy) {
+      classroomBusy = busy;
+      $("classroomStartButton").disabled = busy;
+      $("classroomNextButton").disabled = busy;
+      $("classroomStopButton").disabled = busy;
+    }
+    $("classroomStartButton").addEventListener("click", async () => {
+      clearError();
+      const apiKey = $("geminiApiKey").value;
+      $("geminiApiKey").value = "";
+      setClassroomBusy(true);
+      try {
+        const result = await request("/api/classroom/start", {
+          method: "POST",
+          body: JSON.stringify({
+            api_key: apiKey,
+            model: $("geminiModel").value.trim(),
+            topic: $("classroomTopic").value.trim(),
+            target_level: Number($("classroomTarget").value)
+          })
+        });
+        lastClassroomSignature = "";
+        renderClassroom(result.course);
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        setClassroomBusy(false);
+        await poll();
+      }
+    });
+    $("classroomNextButton").addEventListener("click", async () => {
+      clearError();
+      setClassroomBusy(true);
+      try {
+        const route = currentClassroom && currentClassroom.awaiting_assessment
+          ? "/api/classroom/assessment" : "/api/classroom/lesson";
+        const result = await request(route, {
+          method: "POST", body: "{}"
+        });
+        lastClassroomSignature = "";
+        renderClassroom(result.course);
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        setClassroomBusy(false);
+        await poll();
+      }
+    });
+    $("classroomStopButton").addEventListener("click", async () => {
+      clearError();
+      setClassroomBusy(true);
+      try {
+        await request("/api/classroom/stop", {
+          method: "POST", body: "{}"
+        });
+        lastClassroomSignature = "";
+        renderClassroom(null);
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        setClassroomBusy(false);
+        await poll();
       }
     });
     function drawChart(activity, layers) {
