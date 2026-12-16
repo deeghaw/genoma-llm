@@ -13,7 +13,7 @@ from genoma_llm.reasoning import (
 def test_questions_are_deterministic_and_balanced():
     first = make_questions(seed=7, per_kind=10)
     assert first == make_questions(seed=7, per_kind=10)
-    assert len(first) == 40
+    assert len(first) == 50
     assert {q.kind for q in first} == {
         "aritmetica", "sequencia", "comparacao", "silogismo"}
     assert all(q.correct != q.wrong for q in first)
