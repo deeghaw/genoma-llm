@@ -661,7 +661,7 @@
     <section class="stage">
       <div class="stage-head">
         <span class="stage-num">06</span>
-        <div><span class="stage-title">Praticar: experiência e diálogo</span><br><span class="stage-sub">STaR com verificação e SFT de diálogo — hoje ligados ao corpo V4 (presets); a ponte para organismos V5 é um próximo passo.</span></div>
+        <div><span class="stage-title">Praticar: experiência e diálogo</span><br><span class="stage-sub">STaR com verificação e SFT de diálogo — funcionam em corpos V4 e V5.</span></div>
       </div>
       <article class="panel">
         <div class="panel-head">
@@ -670,7 +670,7 @@
             <h2>Experiência e diálogo</h2>
             <p class="panel-description">Comandos executados localmente; o log acompanha a saída real dos scripts.</p>
           </div>
-          <span class="tag">corpo V4</span>
+          <span class="tag">V4 + V5</span>
         </div>
         <div class="pipeline" aria-label="Fluxo de prática">
           <span>Experiência STaR</span><b>→</b><span>Diálogo SFT</span>
@@ -680,8 +680,8 @@
           <div class="action-top"><div><h3>Aprender com experiência</h3><p>Tenta problemas novos, treina só resoluções próprias verificadas, adapta a dificuldade de 0 a 4 e usa replay.</p></div><span class="tag">STaR</span></div>
           <div class="action-bottom">
             <div class="controls-grid">
-              <div class="control"><label for="experiencePreset">Preset do corpo</label><select id="experiencePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
-              <div class="control"><label for="experienceCheckpoint">Checkpoint de origem</label><select id="experienceCheckpoint" class="ck-v4"></select></div>
+              <div class="control"><label for="experiencePreset">Preset (só V4)</label><select id="experiencePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
+              <div class="control"><label for="experienceCheckpoint">Checkpoint de origem</label><select id="experienceCheckpoint" class="ck-all"></select></div>
               <div class="control"><label for="rounds">Rodadas</label><input id="rounds" type="number" min="1" max="20" value="5"></div>
               <div class="control"><label for="problems">Problemas por rodada</label><input id="problems" type="number" min="1" max="500" value="40"></div>
             </div>
@@ -693,8 +693,8 @@
           <div class="action-top"><div><h3>Ensinar formato de diálogo</h3><p>SFT com máscara só nas falas da Maria: cumprimentos, identidade, capacidades, tarefas e até a Maria iniciando a conversa.</p></div><span class="tag">SFT</span></div>
           <div class="action-bottom">
             <div class="controls-grid">
-              <div class="control"><label for="dialoguePreset">Preset do corpo</label><select id="dialoguePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
-              <div class="control"><label for="dialogueCheckpoint">Checkpoint de origem</label><select id="dialogueCheckpoint" class="ck-v4"></select></div>
+              <div class="control"><label for="dialoguePreset">Preset (só V4)</label><select id="dialoguePreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
+              <div class="control"><label for="dialogueCheckpoint">Checkpoint de origem</label><select id="dialogueCheckpoint" class="ck-all"></select></div>
               <div class="control"><label for="dialogueSteps">Passos</label><input id="dialogueSteps" type="number" min="50" max="2000" value="400"></div>
             </div>
             <button class="button action-button" data-action="dialogue" data-requires-checkpoint="true" disabled>Ensinar diálogo</button>

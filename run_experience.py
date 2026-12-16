@@ -81,11 +81,15 @@ def main() -> None:
                         help="passos de treino por rodada")
     parser.add_argument("--formato", choices=("dialogo", "direto"),
                         default="dialogo")
-    parser.add_argument("--preset", default="metade")
+    parser.add_argument("--preset", default="metade",
+                        help="preset V4; ignorado se o checkpoint for V5")
     parser.add_argument("--checkpoint",
-                        help="checkpoint de origem (padrão: preset)")
-    parser.add_argument("--saida", default="data/checkpoint-experiencia.pt",
-                        help="checkpoint de saída")
+                        help="checkpoint de origem V4 ou V5 "
+                             "(padrão: checkpoint-<preset>.pt)")
+    parser.add_argument("--saida", default=None,
+                        help="checkpoint de saída (padrão: "
+                             "checkpoint-experiencia.pt para V4, "
+                             "checkpoint-v5-experiencia.pt para V5)")
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
 
@@ -97,20 +101,30 @@ def main() -> None:
     ckpt_path = Path(args.checkpoint) if args.checkpoint else Path(
         f"data/checkpoint-{args.preset}.pt")
     saved = torch.load(ckpt_path, map_location=device, weights_only=False)
-    if saved.get("preset") not in (None, args.preset):
-        parser.error(
-            f"o checkpoint pertence ao preset {saved['preset']!r}, "
-            f"não {args.preset!r}"
-        )
-    genome = saved["genome"]
+    is_v5 = "spec" in saved
     tok_path = Path(f"data/tokenizer-{saved['vocab_size']}.json")
     tokenizer = BPETokenizer.load(tok_path)
-    budget = {"leve": 4096, "metade": 65536, "crescimento": 131072}[args.preset]
-    shape = develop(genome, budget, tokenizer.vocab_size)
-    model = build_model(shape, tokenizer.vocab_size).to(device)
-    model.load_state_dict(saved["model"])
+    if is_v5:
+        from genoma_llm.organism import OrganismSpec
+        from genoma_llm.organism_torch import OrganismV5
+        shape = OrganismSpec.from_dict(saved["spec"])
+        genome = saved.get("genome")
+        model = OrganismV5(shape, seed=args.seed).to(device)
+        model.load_state_dict(saved["model"])
+    else:
+        if saved.get("preset") not in (None, args.preset):
+            parser.error(
+                f"o checkpoint pertence ao preset {saved['preset']!r}, "
+                f"não {args.preset!r}"
+            )
+        genome = saved["genome"]
+        budget = {"leve": 4096, "metade": 65536,
+                  "crescimento": 131072}[args.preset]
+        shape = develop(genome, budget, tokenizer.vocab_size)
+        model = build_model(shape, tokenizer.vocab_size).to(device)
+        model.load_state_dict(saved["model"])
     print(f"Maria carregada: {shape.describe()} | backend {device} | "
-          f"formação {args.formato}")
+          f"formação {args.formato}" + (" | corpo V5" if is_v5 else ""))
 
     def probe(label, probe_seed):
         model.eval()
@@ -208,7 +222,9 @@ def main() -> None:
               f"loss final {last_loss:.3f})")
 
     probe("depois da experiência", probe_seed)
-    out = Path(args.saida)
+    out = Path(args.saida) if args.saida else Path(
+        "data/checkpoint-v5-experiencia.pt" if is_v5
+        else "data/checkpoint-experiencia.pt")
     out.parent.mkdir(parents=True, exist_ok=True)
     payload = {"model": model.state_dict(), "genome": genome,
                "vocab_size": tokenizer.vocab_size,
@@ -218,6 +234,8 @@ def main() -> None:
                "origem": str(ckpt_path),
                "experiencia_formato": args.formato,
                "diario_experiencia": diary}
+    if is_v5:
+        payload["spec"] = shape.to_dict()
     if "curriculo_repeticoes" in saved:
         payload["curriculo_repeticoes"] = saved["curriculo_repeticoes"]
     if "dialogo_repeticoes" in saved:

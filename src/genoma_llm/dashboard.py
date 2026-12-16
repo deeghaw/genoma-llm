@@ -111,6 +111,20 @@ def _checkpoint(payload: dict, preset: str) -> str:
     return name
 
 
+def _practice_checkpoint(payload: dict, preset: str) -> str:
+    """Origem de experiência/diálogo: aceita corpos V4 e V5."""
+    name = payload.get("checkpoint", f"checkpoint-{preset}.pt")
+    if not isinstance(name, str):
+        raise ValueError("Checkpoint inválido.")
+    if name in CHECKPOINTS or V5_CHECKPOINT_RE.fullmatch(name):
+        return name
+    raise ValueError("Checkpoint inválido.")
+
+
+def _is_v5_name(name: str) -> bool:
+    return bool(V5_CHECKPOINT_RE.fullmatch(name))
+
+
 def _text(payload: dict, key: str, default=None, maximum: int = 500,
           required: bool = True) -> str:
     value = payload.get(key, default)
@@ -256,22 +270,26 @@ def build_command(action: str, payload: dict) -> list[str]:
         ]
     if action == "experience":
         preset = _preset(payload)
-        checkpoint = _checkpoint(payload, preset)
+        checkpoint = _practice_checkpoint(payload, preset)
+        saida = ("data/checkpoint-v5-experiencia.pt" if _is_v5_name(checkpoint)
+                 else EXPERIENCE_OUTPUT)
         return [
             sys.executable, "run_experience.py", "--preset", preset,
             "--checkpoint", str(Path("data") / checkpoint),
-            "--saida", EXPERIENCE_OUTPUT,
+            "--saida", saida,
             "--rodadas", str(_integer(payload, "rounds", 5, 1, 20)),
             "--problemas", str(_integer(payload, "problems", 40, 1, 500)),
             "--tentativas", str(_integer(payload, "attempts", 8, 1, 32)),
         ]
     if action == "dialogue":
         preset = _preset(payload)
-        checkpoint = _checkpoint(payload, preset)
+        checkpoint = _practice_checkpoint(payload, preset)
+        saida = ("data/checkpoint-v5-dialogo.pt" if _is_v5_name(checkpoint)
+                 else DIALOGUE_OUTPUT)
         return [
             sys.executable, "run_dialogue.py", "--preset", preset,
             "--checkpoint", str(Path("data") / checkpoint),
-            "--saida", DIALOGUE_OUTPUT,
+            "--saida", saida,
             "--passos", str(_integer(payload, "steps", 400, 50, 2000)),
         ]
     if action == "forage":
@@ -637,7 +655,12 @@ class DashboardState:
             if action in {"train", "experience", "dialogue"}:
                 create_new = action == "train" and payload.get("new") is True
                 if not create_new:
-                    checkpoint = _checkpoint(payload, payload.get("preset", "metade"))
+                    if action == "train":
+                        checkpoint = _checkpoint(
+                            payload, payload.get("preset", "metade"))
+                    else:
+                        checkpoint = _practice_checkpoint(
+                            payload, payload.get("preset", "metade"))
                     if not (PROJECT_ROOT / "data" / checkpoint).is_file():
                         raise FileNotFoundError(f"Checkpoint não encontrado: {checkpoint}")
             if action == "grow":
