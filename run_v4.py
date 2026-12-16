@@ -128,14 +128,17 @@ def main() -> None:
         trained_chars = len(text)
         print(f"tokenizer pronto: vocab {tokenizer.vocab_size}")
 
+    ids = tokenizer.encode(text)
     curriculo = Path("data/curriculo.txt")
+    aula_ids: list[int] = []
     if curriculo.exists():
         aula = curriculo.read_text(encoding="utf-8")
         # Repete a aula até ~5% do acervo: ensino presente sem dominar.
+        # A aula entra SÓ no treino; a validação é Wikipedia pura,
+        # senão o loss de validação mede decoreba de exercício repetido.
         repeticoes = max(1, int(len(text) * 0.05 / max(1, len(aula))))
-        text = text + "\n\n" + aula * repeticoes
-        print(f"currículo misturado: {len(aula)} caracteres x{repeticoes}")
-    ids = tokenizer.encode(text)
+        aula_ids = tokenizer.encode(aula) * repeticoes
+        print(f"currículo no treino: {len(aula)} caracteres x{repeticoes}")
     print(f"corpus tokenizado: {len(ids)} tokens "
           f"({len(text) / max(1, len(ids)):.2f} caracteres/token)")
 
@@ -160,7 +163,7 @@ def main() -> None:
     torch.manual_seed(args.seed)
 
     split = int(len(ids) * 0.95)
-    train_ids = torch.tensor(ids[:split], dtype=torch.long)
+    train_ids = torch.tensor(ids[:split] + aula_ids, dtype=torch.long)
     val_ids = torch.tensor(ids[split:], dtype=torch.long)
     model = build_model(shape, tokenizer.vocab_size).to(device)
     print(f"parametros reais: {sum(p.numel() for p in model.parameters()):,}")
