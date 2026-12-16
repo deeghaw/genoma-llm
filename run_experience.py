@@ -19,7 +19,9 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 from genoma_llm.bpe import BPETokenizer
 from genoma_llm.experience import adapt_difficulty, make_task, verify
 from genoma_llm.reasoning import make_questions, score_questions
-from genoma_llm.transformer_genome import build_model, develop
+from genoma_llm.transformer_genome import develop
+sys.path.insert(0, str(Path(__file__).parent))
+from run_v4 import build_model
 
 
 def main() -> None:
@@ -71,7 +73,7 @@ def main() -> None:
 
     probe("antes da experiência")
     rng = random.Random(args.seed)
-    difficulty = 1
+    difficulty = 0
     diary = []
     for round_no in range(1, args.rodadas + 1):
         tasks = [make_task(rng, difficulty) for _ in range(args.problemas)]

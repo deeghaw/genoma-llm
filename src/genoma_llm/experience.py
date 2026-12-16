@@ -30,6 +30,25 @@ class Task:
 
 def make_task(rng: random.Random, difficulty: int = 1) -> Task:
     kind = rng.choice(["soma", "duas_etapas", "sequencia", "comparacao"])
+    if difficulty == 0:
+        # Degrau de entrada: números de um dígito e resposta direta.
+        # Sem um primeiro sucesso alcançável, não há experiência —
+        # só frustração estatística (1/600 na primeira sessão).
+        a, b = rng.randint(2, 9), rng.randint(2, 9)
+        if kind == "comparacao" and a == b:
+            b += 1
+        prompts = {
+            "soma": f"Problema: quanto é {a} mais {b}?\nResposta:",
+            "duas_etapas": f"Problema: {a} mais {b}, depois vezes 2. "
+                           f"Quanto dá?\nResposta:",
+            "sequencia": f"Problema: {a}, {a + b}, {a + 2 * b}, qual é o "
+                         f"próximo?\nResposta:",
+            "comparacao": f"Problema: entre {a} e {b}, qual é o maior?"
+                          f"\nResposta:",
+        }
+        answers = {"soma": a + b, "duas_etapas": (a + b) * 2,
+                   "sequencia": a + 3 * b, "comparacao": max(a, b)}
+        return Task(kind, prompts[kind], str(answers[kind]), difficulty)
     scale = 10 ** difficulty
     if kind == "soma":
         a, b = rng.randint(3, 9 * scale), rng.randint(3, 9 * scale)
@@ -72,6 +91,6 @@ def adapt_difficulty(difficulty: int, success_rate: float) -> int:
     desce quando quase nunca acerta. Aprende na fronteira do que sabe."""
     if success_rate > 0.7 and difficulty < 3:
         return difficulty + 1
-    if success_rate < 0.2 and difficulty > 1:
+    if success_rate < 0.2 and difficulty > 0:
         return difficulty - 1
     return difficulty
