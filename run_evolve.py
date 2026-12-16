@@ -57,7 +57,14 @@ def main() -> None:
     tok_path = Path("data/tokenizer-4096.json")
     if not tok_path.exists():
         tok_path = Path("data/tokenizer-2048.json")
-    tokenizer = BPETokenizer.load(tok_path)
+    if tok_path.exists():
+        tokenizer = BPETokenizer.load(tok_path)
+    else:
+        # Ambiente novo (ex.: Colab): treina o tokenizer do acervo.
+        print("tokenizer não encontrado; treinando BPE 2048 do acervo...")
+        tokenizer = BPETokenizer.train(text, vocab_size=2048)
+        tok_path.parent.mkdir(parents=True, exist_ok=True)
+        tokenizer.save(tok_path)
     ids = tokenizer.encode(text[:3_000_000])
     split = int(len(ids) * 0.95)
     train_ids = torch.tensor(ids[:split], dtype=torch.long)
