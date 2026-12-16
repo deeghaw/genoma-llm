@@ -5,7 +5,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from genoma_llm.bpe import BPETokenizer
-from genoma_llm.transformer_genome import develop, mutate, random_genome
+from genoma_llm.transformer_genome import (batch_for_context, develop,
+                                           mutate, random_genome)
 
 
 def test_bpe_roundtrip_portugues():
@@ -34,6 +35,13 @@ def test_develop_respects_budget_and_scales():
     assert big.params * 4 <= 65536 * 1024
     assert big.d_model > small.d_model
     assert big.d_model % big.n_head == 0
+
+
+def test_batch_for_context_equaliza_tokens_por_passo():
+    # Na evolução, todos os genomas leem os mesmos tokens por passo,
+    # qualquer que seja o contexto que o gene escolheu.
+    for context in (128, 256, 512, 1024):
+        assert batch_for_context(context) * context == 8192
 
 
 def test_mutate_stays_in_range():
