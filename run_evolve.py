@@ -2,7 +2,7 @@
 
 População de genomas, cada um nasce num transformer do mesmo orçamento,
 treina poucos passos no acervo e é avaliado por:
-  fitness = loss de validação - 0,5 * nota da prova de raciocínio
+  fitness = loss de validação - peso_prova * nota da prova
 (menor é melhor; a prova usa a mesma semente para todos os indivíduos
 de uma geração — comparação pareada — e semente nova na geração
 seguinte, para ninguém decorar o exame). O batch se ajusta ao contexto
@@ -42,6 +42,8 @@ def main() -> None:
     parser.add_argument("--orcamento-kib", type=int, default=8192)
     parser.add_argument("--cache", default="data/wiki")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--peso-prova", type=float, default=1.5,
+                        help="peso da nota da prova no fitness")
     args = parser.parse_args()
 
     import torch
@@ -114,7 +116,7 @@ def main() -> None:
 
             prova = score_questions(
                 make_questions(seed=proof_seed, per_kind=20), logprob)
-        fitness = val - 0.5 * prova["nota"]
+        fitness = val - args.peso_prova * prova["nota"]
         print(f"  {shape.describe()} batch={batch_size} | val {val:.3f} "
               f"prova {prova['nota']:.0%} fitness {fitness:.3f}")
         del model

@@ -28,6 +28,7 @@ PRESETS = {
     # vocab, orçamento KiB, passos, batch
     "leve": {"vocab": 2048, "budget_kib": 4096, "steps": 300, "batch": 16},
     "metade": {"vocab": 4096, "budget_kib": 65536, "steps": 3000, "batch": 32},
+    "crescimento": {"vocab": 4096, "budget_kib": 131072, "steps": 6000, "batch": 32},
 }
 
 
@@ -127,6 +128,13 @@ def main() -> None:
         trained_chars = len(text)
         print(f"tokenizer pronto: vocab {tokenizer.vocab_size}")
 
+    curriculo = Path("data/curriculo.txt")
+    if curriculo.exists():
+        aula = curriculo.read_text(encoding="utf-8")
+        # Repete a aula até ~5% do acervo: ensino presente sem dominar.
+        repeticoes = max(1, int(len(text) * 0.05 / max(1, len(aula))))
+        text = text + "\n\n" + aula * repeticoes
+        print(f"currículo misturado: {len(aula)} caracteres x{repeticoes}")
     ids = tokenizer.encode(text)
     print(f"corpus tokenizado: {len(ids)} tokens "
           f"({len(text) / max(1, len(ids)):.2f} caracteres/token)")
