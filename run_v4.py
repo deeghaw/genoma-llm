@@ -185,6 +185,9 @@ def main() -> None:
     print(f"loss inicial (validacao): {evaluate():.3f} "
           f"| acaso: {math.log(tokenizer.vocab_size):.3f}")
     started = time.time()
+    best_val = float("inf")
+    best_state = None
+    best_step = 0
     for step in range(1, cfg["steps"] + 1):
         lr_now = shape.learning_rate * 0.5 * (1 + math.cos(math.pi * step / cfg["steps"]))
         for group in optimizer.param_groups:
@@ -198,8 +201,18 @@ def main() -> None:
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
         if step % max(1, cfg["steps"] // 10) == 0:
+            val = evaluate()
+            if val < best_val:
+                best_val, best_step = val, step
+                best_state = {k: v.detach().cpu().clone()
+                              for k, v in model.state_dict().items()}
             print(f"  passo {step}/{cfg['steps']} loss treino {loss.item():.3f} "
-                  f"validacao {evaluate():.3f} ({time.time() - started:.0f}s)")
+                  f"validacao {val:.3f} ({time.time() - started:.0f}s)")
+
+    if best_state is not None:
+        model.load_state_dict(best_state)
+        print(f"melhor validacao {best_val:.3f} no passo {best_step}; "
+              "memoria guarda esse estado (nao o sobreajustado)")
 
     steps_done += cfg["steps"]
     ckpt_path.parent.mkdir(parents=True, exist_ok=True)

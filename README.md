@@ -199,7 +199,9 @@ escala, o genoma bom define a forma e o gradiente escreve os pesos.
 MIT.
 
 
-## V4 (em construção) — forrageamento na Wikipedia
+## V4 (em construção) — Maria forrageia a Wikipedia
+
+A criatura ganhou nome: **Maria**, batizada pela namorada do Rodrigo.
 
 A criatura ganha ambiente: acesso **somente leitura e direcionado** à
 Wikipedia em português, via API pública. O repositório guarda o genoma
