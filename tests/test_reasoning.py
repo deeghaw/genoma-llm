@@ -15,7 +15,7 @@ def test_questions_are_deterministic_and_balanced():
     assert first == make_questions(seed=7, per_kind=10)
     assert len(first) == 50
     assert {q.kind for q in first} == {
-        "aritmetica", "sequencia", "comparacao", "silogismo"}
+        "aritmetica", "sequencia", "comparacao", "silogismo", "duas_etapas"}
     assert all(q.correct != q.wrong for q in first)
 
 
@@ -36,7 +36,7 @@ def test_score_questions_with_oracle_and_anti_oracle():
         questions, lambda p, c: -1.0 if (p, c) in correct else 0.0)
     assert anti["nota"] == 0.0
     assert set(oracle["por_tipo"]) == {
-        "aritmetica", "sequencia", "comparacao", "silogismo"}
+        "aritmetica", "sequencia", "comparacao", "silogismo", "duas_etapas"}
 
 
 def test_tokenizer_retrain_rule():
