@@ -88,3 +88,13 @@ def develop(genome: dict[str, float], budget_kib: int, vocab_size: int) -> Trans
         learning_rate=lr,
         params=_params(vocab_size, d, layers, context, ffn),
     )
+
+
+def crossover(a: dict[str, float], b: dict[str, float],
+              rng: random.Random) -> dict[str, float]:
+    """Filho herda cada gene de um dos pais, com média ocasional."""
+    child = {}
+    for gene in GENES:
+        r = rng.random()
+        child[gene] = a[gene] if r < 0.4 else b[gene] if r < 0.8 else (a[gene] + b[gene]) / 2
+    return child

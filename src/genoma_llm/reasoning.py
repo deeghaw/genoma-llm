@@ -58,10 +58,18 @@ def make_questions(seed: int = 7, per_kind: int = 20) -> list[Question]:
         other = rng.choice([c for _, c in creatures if c != category])
         questions.append(Question(
             "silogismo",
-            f"Todos os {group} são {category}. Rex é um dos {group}. "
-            f"Logo, Rex é:",
+            f"Todos os {group} são {category}. {rng.choice(['Rex','Luna','Thor','Mel','Bento'])} é um dos {group}. "
+            f"Logo, ele é:",
             f" {category[:-1] if category.endswith('s') else category}",
             f" {other[:-1] if other.endswith('s') else other}"))
+
+    for _ in range(per_kind):
+        a, b, c = rng.randint(2, 30), rng.randint(2, 30), rng.randint(2, 9)
+        questions.append(Question(
+            "duas_etapas",
+            f"Quanto é ({a} + {b}) x {c}? Resposta:",
+            f" {(a + b) * c}",
+            f" {a + b * c}"))  # erro clássico: ignorar o parêntese
 
     rng.shuffle(questions)
     return questions

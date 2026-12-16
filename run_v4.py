@@ -128,7 +128,12 @@ def main() -> None:
           f"({len(text) / max(1, len(ids)):.2f} caracteres/token)")
 
     rng = random.Random(args.seed)
-    genome = random_genome(rng)
+    genome_path = Path("data/genome-evoluido.json")
+    if genome_path.exists() and not args.novo:
+        genome = json.loads(genome_path.read_text(encoding="utf-8"))["genome"]
+        print("genoma evoluído carregado de data/genome-evoluido.json")
+    else:
+        genome = random_genome(rng)
     shape = develop(genome, cfg["budget_kib"], tokenizer.vocab_size)
     print(f"genoma -> {shape.describe()}")
 
@@ -268,7 +273,9 @@ def main() -> None:
             return total / max(1, len(cont_ids))
 
         model.eval()
-        result = score_questions(make_questions(per_kind=50), logprob)
+        prova_seed = random.Random().randint(0, 10**9)
+        print(f"\nsemente da prova: {prova_seed} (nova a cada rodada)")
+        result = score_questions(make_questions(seed=prova_seed, per_kind=40), logprob)
         print(f"\nprova de raciocínio: {result['acertos']}/{result['total']} "
               f"({result['nota']:.0%}; chute entre 2 = 50%, "
               f"p_chute={result['p_chute']:.3f})")
