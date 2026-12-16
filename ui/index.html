@@ -534,10 +534,12 @@
               <div class="control"><label for="trainV5Budget">Orçamento (MiB)</label><input id="trainV5Budget" type="number" min="4" max="512" value="64"></div>
               <div class="control"><label for="trainV5Steps">Passos</label><input id="trainV5Steps" type="number" min="10" max="20000" value="500"></div>
               <div class="control"><label for="trainV5Tokens">Tokens/passo</label><input id="trainV5Tokens" type="number" min="1024" max="131072" value="16384"></div>
+              <div class="control"><label for="trainV5Vram">VRAM máx. (%)</label><input id="trainV5Vram" type="number" min="30" max="98" value="90"></div>
             </div>
             <div class="controls-grid" style="flex:0 0 auto">
               <label class="semantic-toggle" style="display:inline-flex;align-items:center;gap:6px;color:#aab9b5;font-size:11px"><input id="trainV5Resume" type="checkbox" checked> retomar memória (pesos + otimizador)</label>
               <label class="semantic-toggle" style="display:inline-flex;align-items:center;gap:6px;color:#aab9b5;font-size:11px"><input id="trainV5Novo" type="checkbox"> começar do zero</label>
+              <label class="semantic-toggle" style="display:inline-flex;align-items:center;gap:6px;color:#aab9b5;font-size:11px" title="Recomputa blocos no backward: bem menos VRAM de ativação, ~15% mais lento"><input id="trainV5GradCkpt" type="checkbox"> grad checkpoint (economia de VRAM)</label>
             </div>
             <button class="button secondary action-button" data-action="train_v5">Treinar V5</button>
           </div>
@@ -629,6 +631,7 @@
               <div class="control"><label for="v5Generations">Gerações</label><input id="v5Generations" type="number" min="1" max="8" value="2"></div>
               <div class="control"><label for="v5Steps">Passos/indivíduo</label><input id="v5Steps" type="number" min="10" max="1000" value="60"></div>
               <div class="control"><label for="v5Budget">Orçamento (MiB)</label><input id="v5Budget" type="number" min="4" max="128" value="16"></div>
+              <div class="control"><label for="v5Vram">VRAM máx. (%)</label><input id="v5Vram" type="number" min="30" max="98" value="85"></div>
             </div>
             <button class="button secondary action-button" data-action="evolve_v5">Evoluir genoma</button>
           </div>
@@ -1094,6 +1097,8 @@
           budget_mib: Number($("trainV5Budget").value),
           steps: Number($("trainV5Steps").value),
           token_budget: Number($("trainV5Tokens").value),
+          vram_frac: Number($("trainV5Vram").value) / 100,
+          grad_checkpoint: $("trainV5GradCkpt").checked,
           resume: !novo && $("trainV5Resume").checked,
           novo
         };
@@ -1102,7 +1107,8 @@
         population: Number($("v5Population").value),
         generations: Number($("v5Generations").value),
         steps: Number($("v5Steps").value),
-        budget_mib: Number($("v5Budget").value)
+        budget_mib: Number($("v5Budget").value),
+        vram_frac: Number($("v5Vram").value) / 100
       };
       if (action === "grow") return {
         checkpoint: $("growCheckpoint").value || "checkpoint-v5.pt",

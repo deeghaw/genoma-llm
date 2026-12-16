@@ -122,9 +122,11 @@ class BlockV5(nn.Module):
 class OrganismV5(nn.Module):
     """O corpo desenvolvido: embedding + pos + blocos + cabeça."""
 
-    def __init__(self, spec: OrganismSpec, seed: int = 0):
+    def __init__(self, spec: OrganismSpec, seed: int = 0,
+                 grad_checkpoint: bool = False):
         super().__init__()
         self.spec = spec
+        self.grad_checkpoint = grad_checkpoint
         torch.manual_seed(seed)
         d = spec.d_model
         self.tok = nn.Embedding(spec.vocab_size, d)
@@ -159,7 +161,14 @@ class OrganismV5(nn.Module):
         x = self.tok(idx) + self.pos(pos)
         aux = None
         for blk in self.blocks:
-            x, a = blk(x)
+            if self.grad_checkpoint and self.training and idx.is_cuda:
+                # Recomputa cada bloco no backward: troca ~10-20%
+                # de velocidade por uma fração grande da memória de
+                # ativação — é o que permite contexto longo na RTX 8GB.
+                x, a = torch.utils.checkpoint.checkpoint(
+                    blk, x, use_reentrant=False)
+            else:
+                x, a = blk(x)
             if a is not None:
                 aux = a if aux is None else aux + a
         logits = self.head(self.ln(x))

@@ -152,7 +152,7 @@ def main() -> None:
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":
-        torch.cuda.set_per_process_memory_fraction(0.5, 0)
+        torch.cuda.set_per_process_memory_fraction(0.9, 0)
     saved = torch.load(source, map_location=device, weights_only=False)
     if saved.get("preset") not in (None, args.preset):
         parser.error(

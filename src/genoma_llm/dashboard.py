@@ -192,8 +192,12 @@ def build_command(action: str, payload: dict) -> list[str]:
             "--steps", str(_integer(payload, "steps", 500, 10, 20000)),
             "--token-budget", str(_integer(payload, "token_budget", 16384,
                                            1024, 131072)),
+            "--vram-frac", str(_number(payload, "vram_frac", 0.9,
+                                       0.3, 0.98)),
             "--checkpoint", str(Path("data") / _v5_checkpoint(payload)),
         ]
+        if payload.get("grad_checkpoint") is True:
+            command.append("--grad-checkpoint")
         if novo:
             command.append("--novo")
         elif resume:
@@ -209,6 +213,8 @@ def build_command(action: str, payload: dict) -> list[str]:
                                          4.0, 128.0)),
             "--token-budget", str(_integer(payload, "token_budget", 8192,
                                            2048, 32768)),
+            "--vram-frac", str(_number(payload, "vram_frac", 0.85,
+                                       0.3, 0.98)),
         ]
     if action == "grow":
         out_name = payload.get("out")
@@ -832,7 +838,7 @@ class DashboardState:
                     p.numel() for p in model.parameters())
                 device = "cuda" if torch.cuda.is_available() else "cpu"
                 if device == "cuda":
-                    torch.cuda.set_per_process_memory_fraction(0.75, 0)
+                    torch.cuda.set_per_process_memory_fraction(0.9, 0)
                 model.to(device).eval()
                 self.model = model
                 self.tokenizer = tokenizer
@@ -865,7 +871,7 @@ class DashboardState:
             model_parameters = sum(parameter.numel() for parameter in model.parameters())
             device = "cuda" if torch.cuda.is_available() else "cpu"
             if device == "cuda":
-                torch.cuda.set_per_process_memory_fraction(0.5, 0)
+                torch.cuda.set_per_process_memory_fraction(0.9, 0)
             model.to(device).eval()
 
             self.model = model

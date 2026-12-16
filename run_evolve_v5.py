@@ -33,6 +33,9 @@ import sys
 import time
 from pathlib import Path
 
+import os
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -73,6 +76,8 @@ def main() -> None:
                         help="penalidade por log10(params_total): "
                              "corpos gigantes não são de graça")
     parser.add_argument("--mutation-sigma", type=float, default=0.12)
+    parser.add_argument("--vram-frac", type=float, default=0.85,
+                        help="fatia máxima de VRAM permitida")
     parser.add_argument("--lineage", default="results/v5-lineage.jsonl")
     args = parser.parse_args()
 
@@ -80,7 +85,7 @@ def main() -> None:
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":
-        torch.cuda.set_per_process_memory_fraction(0.6, 0)
+        torch.cuda.set_per_process_memory_fraction(args.vram_frac, 0)
     print(f"backend: {device}")
 
     text = WikiForager(cache_dir=args.cache).corpus_text()

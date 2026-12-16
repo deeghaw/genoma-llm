@@ -20,10 +20,15 @@ Uso:
 import argparse
 import json
 import math
+import os
 import random
 import sys
 import time
 from pathlib import Path
+
+# Antes de qualquer import do torch: segmentos expandíveis reduzem
+# a fragmentação que causa OOM falso no fim de sequências longas.
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
@@ -79,8 +84,11 @@ def main() -> None:
                         help="retoma pesos+otimizador+passos do checkpoint")
     parser.add_argument("--out", help="checkpoint de saída "
                         "(padrão: --checkpoint)")
-    parser.add_argument("--vram-frac", type=float, default=0.75,
+    parser.add_argument("--vram-frac", type=float, default=0.9,
                         help="fatia máxima de VRAM estimada permitida")
+    parser.add_argument("--grad-checkpoint", action="store_true",
+                        help="recomputa blocos no backward: menos VRAM "
+                             "de ativação, ~15%% mais lento")
     parser.add_argument("--sem-amp", action="store_true",
                         help="desliga BF16 autocast")
     parser.add_argument("--sem-prova", action="store_true")
@@ -155,7 +163,8 @@ def main() -> None:
             spec = OrganismSpec.from_dict(peek["spec"])
             print(f"corpo retomado do checkpoint: {spec.describe()}")
 
-    est = estimate_training_bytes(spec, args.token_budget)
+    est = estimate_training_bytes(spec, args.token_budget,
+                                  grad_checkpoint=args.grad_checkpoint)
     est_total_gib = est["total"] / 2**30
     print(f"estimativa/step: pesos {est['pesos']/2**30:.2f} GiB | "
           f"grads {est['gradientes']/2**30:.2f} | AdamW "
@@ -170,7 +179,8 @@ def main() -> None:
 
     # ---- modelo ----------------------------------------------------------
     torch.manual_seed(args.seed)
-    model = OrganismV5(spec, seed=args.seed).to(device)
+    model = OrganismV5(spec, seed=args.seed,
+                       grad_checkpoint=args.grad_checkpoint).to(device)
     real_params = model.num_params()
     print(f"parâmetros reais: {real_params:,} "
           f"(spec previa {spec.params_total:,}; "

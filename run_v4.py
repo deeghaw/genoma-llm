@@ -20,6 +20,9 @@ import sys
 import time
 from pathlib import Path
 
+import os
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from genoma_llm.bpe import BPETokenizer, token_id_map
@@ -123,6 +126,8 @@ def main() -> None:
                         help="pula a prova de raciocínio no fim")
     parser.add_argument("--sem-dialogo", action="store_true",
                         help="não mistura data/dialogo.txt no treino")
+    parser.add_argument("--vram-frac", type=float, default=0.9,
+                        help="fatia máxima de VRAM permitida")
     args = parser.parse_args()
     cfg = PRESETS[args.preset]
     if args.manter_corpo and args.novo:
@@ -217,8 +222,9 @@ def main() -> None:
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":
-        torch.cuda.set_per_process_memory_fraction(0.5, 0)
-        print(f"backend: GPU {torch.cuda.get_device_name(0)} (metade da VRAM)")
+        torch.cuda.set_per_process_memory_fraction(args.vram_frac, 0)
+        print(f"backend: GPU {torch.cuda.get_device_name(0)} "
+              f"({args.vram_frac:.0%} da VRAM)")
     else:
         print("backend: CPU")
     torch.manual_seed(args.seed)

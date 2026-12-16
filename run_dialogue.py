@@ -96,7 +96,7 @@ def main() -> None:
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":
-        torch.cuda.set_per_process_memory_fraction(0.5, 0)
+        torch.cuda.set_per_process_memory_fraction(0.9, 0)
     ckpt_path = Path(args.checkpoint) if args.checkpoint else Path(
         f"data/checkpoint-{args.preset}.pt")
     saved = torch.load(ckpt_path, map_location=device, weights_only=False)

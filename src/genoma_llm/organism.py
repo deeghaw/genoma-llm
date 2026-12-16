@@ -313,7 +313,8 @@ def inherit_weights(old_model, new_model) -> list[str]:
 
 
 def estimate_training_bytes(spec: OrganismSpec, token_budget: int,
-                            dtype_bytes: int = 2) -> dict:
+                            dtype_bytes: int = 2,
+                            grad_checkpoint: bool = False) -> dict:
     """Estimativa de VRAM por passo com BF16 autocast.
 
     - pesos fp32 mestre: params_total * 4
@@ -327,7 +328,13 @@ def estimate_training_bytes(spec: OrganismSpec, token_budget: int,
     weights = spec.params_total * BYTES_PER_PARAM
     grads = spec.params_total * BYTES_PER_PARAM
     optim = spec.params_total * 8
-    activations = token_budget * spec.n_layer * spec.d_model * 20
+    if grad_checkpoint:
+        # Guarda só a entrada bf16 de cada bloco + o pico de um bloco
+        # na recomputação: reduz ~n_layer vezes a parte dominante.
+        activations = (token_budget * spec.d_model
+                       * (2 * spec.n_layer + 20))
+    else:
+        activations = token_budget * spec.n_layer * spec.d_model * 20
     return {
         "pesos": weights,
         "gradientes": grads,

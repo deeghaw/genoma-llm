@@ -50,7 +50,7 @@ def main() -> None:
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":
-        torch.cuda.set_per_process_memory_fraction(0.5, 0)
+        torch.cuda.set_per_process_memory_fraction(0.9, 0)
     print(f"backend: {device}")
 
     text = WikiForager(cache_dir=args.cache).corpus_text()
