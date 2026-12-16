@@ -39,9 +39,9 @@ def build_model(shape, vocab_size):
         def __init__(self):
             super().__init__()
             self.ln1 = nn.LayerNorm(shape.d_model)
-            self.attn = nn.MultiheadAttention(
-                shape.d_model, shape.n_head, dropout=shape.dropout, batch_first=True
-            )
+            self.qkv = nn.Linear(shape.d_model, 3 * shape.d_model)
+            self.proj = nn.Linear(shape.d_model, shape.d_model)
+            self.attn_dropout = nn.Dropout(shape.dropout)
             self.ln2 = nn.LayerNorm(shape.d_model)
             self.mlp = nn.Sequential(
                 nn.Linear(shape.d_model, shape.ffn_dim),
@@ -51,13 +51,17 @@ def build_model(shape, vocab_size):
             )
 
         def forward(self, x):
-            h = self.ln1(x)
-            mask = torch.triu(
-                torch.full((x.size(1), x.size(1)), float("-inf"), device=x.device),
-                diagonal=1,
-            )
-            attn, _ = self.attn(h, h, h, attn_mask=mask, need_weights=False)
-            x = x + attn
+            # SDPA (flash attention): nao materializa a matriz
+            # contexto x contexto que explodia a VRAM em contexto 1024.
+            batch, seq, dim = x.shape
+            head_dim = dim // shape.n_head
+            qkv = self.qkv(self.ln1(x)).view(batch, seq, 3, shape.n_head, head_dim)
+            q, k, v = (t.transpose(1, 2) for t in qkv.unbind(dim=2))
+            attn = torch.nn.functional.scaled_dot_product_attention(
+                q, k, v, is_causal=True,
+                dropout_p=shape.dropout if self.training else 0.0)
+            attn = attn.transpose(1, 2).reshape(batch, seq, dim)
+            x = x + self.attn_dropout(self.proj(attn))
             return x + self.mlp(self.ln2(x))
 
     class GPT(nn.Module):
@@ -196,9 +200,12 @@ def main() -> None:
                                   weight_decay=0.01)
     gen = torch.Generator().manual_seed(args.seed)
 
+    batch_size = max(4, min(cfg["batch"], 16384 // shape.context))
+    print(f"batch: {batch_size} (ajustado ao contexto {shape.context})")
+
     def batch(data):
         starts = torch.randint(0, len(data) - shape.context - 1,
-                               (cfg["batch"],), generator=gen)
+                               (batch_size,), generator=gen)
         x = torch.stack([data[s:s + shape.context] for s in starts])
         y = torch.stack([data[s + 1:s + shape.context + 1] for s in starts])
         return x.to(device), y.to(device)
