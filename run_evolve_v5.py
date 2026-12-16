@@ -78,6 +78,9 @@ def main() -> None:
     parser.add_argument("--mutation-sigma", type=float, default=0.12)
     parser.add_argument("--vram-frac", type=float, default=0.85,
                         help="fatia máxima de VRAM permitida")
+    parser.add_argument("--grad-checkpoint", action="store_true",
+                        help="recomputa blocos no backward em cada "
+                             "avaliação: menos VRAM, ~15% mais lento")
     parser.add_argument("--lineage", default="results/v5-lineage.jsonl")
     args = parser.parse_args()
 
@@ -122,7 +125,8 @@ def main() -> None:
                  parent_ids: list[str]):
         spec = develop_v5(genome, budget_bytes, tokenizer.vocab_size)
         torch.manual_seed(args.seed + generation)
-        model = OrganismV5(spec, seed=args.seed + generation).to(device)
+        model = OrganismV5(spec, seed=args.seed + generation,
+                           grad_checkpoint=args.grad_checkpoint).to(device)
         optimizer = torch.optim.AdamW(
             model.parameters(), lr=spec.learning_rate,
             weight_decay=spec.weight_decay)
@@ -189,7 +193,7 @@ def main() -> None:
             fh.write(json.dumps(record) + "\n")
         print(f"  {spec.describe()} | val {val:.3f} prova "
               f"{prova['nota']:.0%} fitness {fitness:.3f}")
-        del model
+        del model, optimizer
         if device == "cuda":
             torch.cuda.empty_cache()
         return fitness, genome, spec

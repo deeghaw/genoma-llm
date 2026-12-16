@@ -108,9 +108,12 @@ class BlockV5(nn.Module):
         head_dim = dim // n_head
         qkv = self.qkv(self.ln1(x)).view(b, s, 3, n_head, head_dim)
         q, k, v = (t.transpose(1, 2) for t in qkv.unbind(dim=2))
+        # dropout_p=0 de propósito: o dropout já é aplicado após a
+        # projeção (attn_drop). Dropout dentro do SDPA desativa o
+        # backend flash e materializa a matriz de atenção — com
+        # contextos longos isso estoura a VRAM.
         attn = torch.nn.functional.scaled_dot_product_attention(
-            q, k, v, is_causal=True,
-            dropout_p=self.attn_drop.p if self.training else 0.0)
+            q, k, v, is_causal=True, dropout_p=0.0)
         attn = attn.transpose(1, 2).reshape(b, s, dim)
         x = x + self.attn_drop(self.proj(attn))
         if isinstance(self.ffn, MoEFFN):

@@ -204,7 +204,7 @@ def build_command(action: str, payload: dict) -> list[str]:
             command.append("--resume")
         return command
     if action == "evolve_v5":
-        return [
+        command = [
             sys.executable, "run_evolve_v5.py",
             "--populacao", str(_integer(payload, "population", 4, 2, 12)),
             "--geracoes", str(_integer(payload, "generations", 2, 1, 8)),
@@ -216,6 +216,9 @@ def build_command(action: str, payload: dict) -> list[str]:
             "--vram-frac", str(_number(payload, "vram_frac", 0.85,
                                        0.3, 0.98)),
         ]
+        if payload.get("grad_checkpoint") is True:
+            command.append("--grad-checkpoint")
+        return command
     if action == "grow":
         out_name = payload.get("out")
         if out_name in (None, ""):
