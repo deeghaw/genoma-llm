@@ -142,6 +142,18 @@ def main() -> None:
           f"validação {len(val_texts)}")
     context = min(shape.context, 192)
 
+    def forward_loss(x, y):
+        if is_v5:
+            logits, aux = model(x, return_aux=True)
+        else:
+            logits, aux = model(x), None
+        loss = torch.nn.functional.cross_entropy(
+            logits.view(-1, logits.size(-1)), y.view(-1),
+            ignore_index=-100)
+        if aux is not None:
+            loss = loss + 0.01 * aux
+        return loss
+
     def val_loss():
         if not val_items:
             return float("nan")
@@ -151,9 +163,10 @@ def main() -> None:
             for start in range(0, len(val_items), args.batch):
                 x, y = _collate(val_items, list(range(start, min(
                     len(val_items), start + args.batch))), context)
-                logits = model(x.to(device))
+                x, y = x.to(device), y.to(device)
+                logits = model(x)
                 losses.append(torch.nn.functional.cross_entropy(
-                    logits.view(-1, logits.size(-1)), y.to(device).view(-1),
+                    logits.view(-1, logits.size(-1)), y.view(-1),
                     ignore_index=-100).item())
         model.train()
         return sum(losses) / len(losses)
@@ -184,9 +197,7 @@ def main() -> None:
         cursor += args.batch
         x, y = _collate(train_items, batch_idx, context)
         x, y = x.to(device), y.to(device)
-        logits = model(x)
-        loss = torch.nn.functional.cross_entropy(
-            logits.view(-1, logits.size(-1)), y.view(-1), ignore_index=-100)
+        loss = forward_loss(x, y)
         optimizer.zero_grad()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -236,20 +247,23 @@ def main() -> None:
 
     out = Path(args.saida) if args.saida else ckpt_path
     out.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"model": model.state_dict(), "genome": genome,
-               "vocab_size": tokenizer.vocab_size,
-               "tokenizer_chars": saved.get("tokenizer_chars"),
-               "steps_done": saved.get("steps_done", 0),
-               "preset": args.preset,
-               "origem": str(ckpt_path),
-               "dialogo_passos": args.passos,
-               "dialogo_val_loss": best_val}
+    core_keys = {"model", "optimizer", "spec", "dialogo_passos",
+                 "dialogo_val_loss"}
+    payload = {key: value for key, value in saved.items()
+               if key not in core_keys}
+    payload.update({
+        "model": model.state_dict(),
+        "genome": genome if genome is not None else saved.get("genome"),
+        "vocab_size": tokenizer.vocab_size,
+        "tokenizer_chars": saved.get("tokenizer_chars"),
+        "steps_done": saved.get("steps_done", 0),
+        "preset": saved.get("preset", args.preset),
+        "origem": str(ckpt_path),
+        "dialogo_passos": args.passos,
+        "dialogo_val_loss": best_val,
+    })
     if is_v5:
         payload["spec"] = shape.to_dict()
-    for key in ("diario_experiencia", "curriculo_repeticoes",
-                "dialogo_repeticoes"):
-        if key in saved:
-            payload[key] = saved[key]
     temporary = out.with_name(out.name + ".tmp")
     try:
         torch.save(payload, temporary)

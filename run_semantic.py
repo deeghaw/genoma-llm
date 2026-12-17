@@ -266,10 +266,15 @@ def main() -> None:
         cursor += args.batch
         x, y = _collate(train_items, batch_idx, context)
         x, y = x.to(device), y.to(device)
-        logits = model(x)
+        if is_v5:
+            logits, auxiliary = model(x, return_aux=True)
+        else:
+            logits, auxiliary = model(x), None
         loss = torch.nn.functional.cross_entropy(
             logits.view(-1, logits.size(-1)), y.view(-1),
             ignore_index=-100)
+        if auxiliary is not None:
+            loss = loss + 0.01 * auxiliary
         optimizer.zero_grad()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -319,27 +324,26 @@ def main() -> None:
     ]:
         print("amostra:", (prompt + " " + reply(prompt)).replace("\n", " | "))
 
-    payload = {
+    core_keys = {"model", "optimizer", "spec", "semantic_passos",
+                 "semantic_val_loss", "semantic_exemplos",
+                 "semantic_validacao"}
+    payload = {key: value for key, value in saved.items()
+               if key not in core_keys}
+    payload.update({
         "model": model.state_dict(),
-        "genome": genome,
+        "genome": genome if genome is not None else saved.get("genome"),
         "vocab_size": tokenizer.vocab_size,
         "tokenizer_chars": saved.get("tokenizer_chars"),
         "steps_done": saved.get("steps_done", 0),
-        "preset": args.preset,
+        "preset": saved.get("preset", args.preset),
         "origem": str(source),
         "semantic_passos": args.passos,
         "semantic_val_loss": best_val,
         "semantic_exemplos": args.exemplos,
         "semantic_validacao": val_count,
-    }
+    })
     if is_v5:
         payload["spec"] = shape.to_dict()
-    for key in (
-        "diario_experiencia", "curriculo_repeticoes", "dialogo_repeticoes",
-        "dialogo_passos", "dialogo_val_loss",
-    ):
-        if key in saved:
-            payload[key] = saved[key]
     backup = save_checkpoint_atomic(payload, out)
     diary = {
         "exemplos": args.exemplos,

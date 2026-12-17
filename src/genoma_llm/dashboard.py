@@ -28,6 +28,7 @@ from genoma_llm.classroom_training import (
     checkpoint_version,
     train_on_lessons,
 )
+from genoma_llm.generation import DEFAULT_STOP_STRINGS, generate
 from genoma_llm.skill_router import SkillRouter
 from genoma_llm.skills import SkillCatalog, build_default_catalog
 from genoma_llm.skills.research import LocalResearchSkill
@@ -1363,36 +1364,22 @@ class DashboardState:
 
     def _generate_response(self, prompt: str, max_tokens: int,
                            temperature: float) -> dict:
-        """Gera texto pelo transformer carregado."""
-        torch = __import__("torch")
+        """Gera texto pelo transformer carregado (cache KV no V5)."""
         with self.model_lock:
-            prompt_ids = self.tokenizer.encode(prompt)
-            ids = prompt_ids[-max(1, self.shape.context - 1):]
-            generated = []
-            for _ in range(max_tokens):
-                window = torch.tensor(
-                    [ids[-self.shape.context:]], device=self.device
-                )
-                with torch.no_grad():
-                    logits = self.model(window)[0, -1].float()
-                    probs = torch.softmax(logits / temperature, dim=-1)
-                    token = torch.multinomial(probs, 1).item()
-                ids.append(token)
-                generated.append(token)
-                text = self.tokenizer.decode(generated)
-                if "\nUsuário:" in text or "\nMaria:" in text:
-                    break
-
-            response = self.tokenizer.decode(generated)
-            for marker in ("\nUsuário:", "\nMaria:"):
-                if marker in response:
-                    response = response.split(marker)[0]
-            response = response.strip()
+            result = generate(
+                self.model, self.tokenizer, prompt,
+                max_new_tokens=max_tokens,
+                temperature=temperature,
+                top_k=40, top_p=0.95, repetition_penalty=1.1,
+                context=self.shape.context,
+                stop_strings=DEFAULT_STOP_STRINGS,
+                device=self.device,
+            )
             return {
-                "response": response,
+                "response": result["text"].strip(),
                 "activity": [],
                 "layers": self.shape.n_layer,
-                "generated_tokens": len(generated),
+                "generated_tokens": result["generated_tokens"],
             }
 
 

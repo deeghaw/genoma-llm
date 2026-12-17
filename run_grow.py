@@ -82,7 +82,24 @@ def main() -> None:
     if n_real != spec_new.params_total:
         print("AVISO: contagem real difere do spec — verifique o builder")
 
-    payload = {
+    old_experts_by_block: dict[int, int] = {}
+    if args.moe_experts and spec_new.n_experts > 1:
+        # a FFN densa herdada vira o expert 0; os demais nascem cópias
+        # treináveis dele (o "novo" é o que pode divergir no treino)
+        for index, moe in enumerate(spec_new.moe_mask):
+            if moe:
+                old_experts_by_block[index] = 1
+    elif spec_parent.n_experts < spec_new.n_experts:
+        for index, moe in enumerate(spec_parent.moe_mask):
+            if moe:
+                old_experts_by_block[index] = spec_parent.n_experts
+
+    core_keys = {"model", "optimizer", "spec", "params_total",
+                 "params_active", "grown_from", "parent_spec", "growth",
+                 "old_experts_by_block"}
+    payload = {key: value for key, value in saved.items()
+               if key not in core_keys}
+    payload.update({
         "model": {k: v.cpu() for k, v in child.state_dict().items()},
         "genome": saved.get("genome"),
         "genome_id": saved.get("genome_id"),
@@ -93,10 +110,13 @@ def main() -> None:
         "params_total": spec_new.params_total,
         "params_active": spec_new.params_active,
         "grown_from": str(ckpt_path),
+        "parent_spec": spec_parent.to_dict(),
+        "old_experts_by_block": old_experts_by_block,
         "growth": {"add_layers": args.add_layers,
                    "add_experts": args.add_experts,
-                   "add_context": args.add_context},
-    }
+                   "add_context": args.add_context,
+                   "old_experts_by_block": old_experts_by_block},
+    })
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     torch.save(payload, out)

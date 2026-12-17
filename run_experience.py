@@ -59,9 +59,14 @@ def train_on_traces(model, tokenizer, traces, shape, device, rng,
         for row, seq in enumerate(batch):
             x[row, :len(seq) - 1] = torch.tensor(seq[:-1], device=device)
             y[row, :len(seq) - 1] = torch.tensor(seq[1:], device=device)
-        logits = model(x)
+        if hasattr(model, "spec"):
+            logits, auxiliary = model(x, return_aux=True)
+        else:
+            logits, auxiliary = model(x), None
         loss = torch.nn.functional.cross_entropy(
             logits.view(-1, logits.size(-1)), y.view(-1), ignore_index=-100)
+        if auxiliary is not None:
+            loss = loss + 0.01 * auxiliary
         optimizer.zero_grad()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -222,20 +227,23 @@ def main() -> None:
     probe("depois da experiência", probe_seed)
     out = Path(args.saida) if args.saida else ckpt_path
     out.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"model": model.state_dict(), "genome": genome,
-               "vocab_size": tokenizer.vocab_size,
-               "tokenizer_chars": saved.get("tokenizer_chars"),
-               "steps_done": saved.get("steps_done", 0),
-               "preset": args.preset,
-               "origem": str(ckpt_path),
-               "experiencia_formato": args.formato,
-               "diario_experiencia": diary}
+    core_keys = {"model", "optimizer", "spec", "experiencia_formato",
+                 "diario_experiencia"}
+    payload = {key: value for key, value in saved.items()
+               if key not in core_keys}
+    payload.update({
+        "model": model.state_dict(),
+        "genome": genome if genome is not None else saved.get("genome"),
+        "vocab_size": tokenizer.vocab_size,
+        "tokenizer_chars": saved.get("tokenizer_chars"),
+        "steps_done": saved.get("steps_done", 0),
+        "preset": saved.get("preset", args.preset),
+        "origem": str(ckpt_path),
+        "experiencia_formato": args.formato,
+        "diario_experiencia": diary,
+    })
     if is_v5:
         payload["spec"] = shape.to_dict()
-    if "curriculo_repeticoes" in saved:
-        payload["curriculo_repeticoes"] = saved["curriculo_repeticoes"]
-    if "dialogo_repeticoes" in saved:
-        payload["dialogo_repeticoes"] = saved["dialogo_repeticoes"]
     temporary = out.with_name(out.name + ".tmp")
     try:
         torch.save(payload, temporary)

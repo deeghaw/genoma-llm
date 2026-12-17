@@ -33,11 +33,15 @@ os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from genoma_llm.bpe import BPETokenizer
+from genoma_llm.cppn_v5 import cppn_seed_from_genome
 from genoma_llm.corpus_cache import tokenize_corpus
+from genoma_llm.generation import DEFAULT_STOP_STRINGS, generate
 from genoma_llm.genome_v5 import GenomeV5
 from genoma_llm.organism import (OrganismSpec, batch_for_context,
                                  develop_v5, estimate_training_bytes)
-from genoma_llm.organism_torch import OrganismV5
+from genoma_llm.organism_torch import (OrganismV5, configure_trainable,
+                                       freeze_old_experts,
+                                       offload_moe_experts_to_cpu)
 from genoma_llm.reasoning import make_questions, score_questions, \
     should_early_stop, should_retrain_tokenizer
 from genoma_llm.wiki_forager import WikiForager
@@ -46,19 +50,27 @@ from genoma_llm.wiki_forager import WikiForager
 def build_optimizer(model, spec):
     """Dois grupos de lr: corpo na lr do genoma, tok/head na lr
     multiplicada pela plasticidade — a 'juventude' do organismo pode
-    ser mais ou menos plástica que o corpo."""
+    ser mais ou menos plástica que o corpo. Só parâmetros treináveis
+    entram no otimizador (respeita o plano de módulos congelados)."""
     import torch
     embed_ids = {id(p) for p in list(model.tok.parameters())
                  + list(model.pos.parameters())
                  + list(model.head.parameters())}
-    body = [p for p in model.parameters() if id(p) not in embed_ids]
-    head_side = [p for p in model.parameters() if id(p) in embed_ids]
-    return torch.optim.AdamW(
-        [{"params": body, "lr": spec.learning_rate, "base_lr": spec.learning_rate},
-         {"params": head_side,
-          "lr": spec.learning_rate * spec.embed_lr_mult,
-          "base_lr": spec.learning_rate * spec.embed_lr_mult}],
-        weight_decay=spec.weight_decay)
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    if not trainable:
+        raise ValueError("nenhum parâmetro treinável no plano de módulos")
+    body = [p for p in trainable if id(p) not in embed_ids]
+    head_side = [p for p in trainable if id(p) in embed_ids]
+    groups = []
+    if body:
+        groups.append({"params": body, "lr": spec.learning_rate,
+                       "base_lr": spec.learning_rate})
+    if head_side:
+        groups.append({
+            "params": head_side,
+            "lr": spec.learning_rate * spec.embed_lr_mult,
+            "base_lr": spec.learning_rate * spec.embed_lr_mult})
+    return torch.optim.AdamW(groups, weight_decay=spec.weight_decay)
 
 
 def main() -> None:
@@ -89,6 +101,27 @@ def main() -> None:
     parser.add_argument("--grad-checkpoint", action="store_true",
                         help="recomputa blocos no backward: menos VRAM "
                              "de ativação, ~15%% mais lento")
+    parser.add_argument("--treinar-modulos", default=None,
+                        help="lista separada por vírgula de módulos a "
+                             "treinar (all,body,embeddings,tok,pos,head,"
+                             "norms,attention,ffn,router,experts,"
+                             "block:N,block:N-M ou glob)")
+    parser.add_argument("--congelar-modulos", default=None,
+                        help="lista de módulos a congelar (mesmos "
+                             "seletores de --treinar-modulos)")
+    parser.add_argument("--treinar-experts-novos", action="store_true",
+                        help="em checkpoint crescido, treina só os "
+                             "experts adicionados no crescimento")
+    parser.add_argument("--offload-experts", action="store_true",
+                        help="mantém experts MoE na CPU e traz só os "
+                             "eleitos por token para a GPU")
+    parser.add_argument("--cppn-init", action="store_true",
+                        help="inicializa pesos 2-D+ pela CPPN V5 "
+                             "derivada do genoma (init indireto)")
+    parser.add_argument("--cppn-seed", type=int, default=None,
+                        help="semente explícita da CPPN V5")
+    parser.add_argument("--cppn-strength", type=float, default=1.0,
+                        help="mistura CPPN [0..1], padrão 1.0")
     parser.add_argument("--sem-amp", action="store_true",
                         help="desliga BF16 autocast")
     parser.add_argument("--sem-prova", action="store_true")
@@ -154,17 +187,32 @@ def main() -> None:
 
     ckpt_path = Path(args.checkpoint)
     out_path = Path(args.out) if args.out else ckpt_path
+    saved = None
     # --resume com checkpoint que guarda 'spec' (ex.: organismo
     # crescido por run_grow.py): o corpo é o do checkpoint, não o que
     # o genoma desenvolveria hoje.
     if args.resume and ckpt_path.exists() and not args.novo:
-        peek = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-        if peek.get("spec") and peek["spec"] != spec.to_dict():
-            spec = OrganismSpec.from_dict(peek["spec"])
+        saved = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+        if saved.get("spec") and saved["spec"] != spec.to_dict():
+            spec = OrganismSpec.from_dict(saved["spec"])
             print(f"corpo retomado do checkpoint: {spec.describe()}")
 
     est = estimate_training_bytes(spec, args.token_budget,
                                   grad_checkpoint=args.grad_checkpoint)
+    if args.offload_experts:
+        # experts ficam na CPU; a VRAM guarda só o corpo ativo/router
+        expert_params = 0
+        for index, moe in enumerate(spec.moe_mask):
+            if not moe:
+                continue
+            expert = (2 * spec.d_model * spec.ffn_dim
+                      + spec.ffn_dim + spec.d_model)
+            expert_params += spec.n_experts * expert
+        est["pesos"] = max(0, est["pesos"] - expert_params * 4)
+        est["gradientes"] = max(0, est["gradientes"] - expert_params * 4)
+        est["otimizador"] = max(0, est["otimizador"] - expert_params * 8)
+        est["total"] = (est["pesos"] + est["gradientes"]
+                        + est["otimizador"] + est["ativacoes"])
     est_total_gib = est["total"] / 2**30
     print(f"estimativa/step: pesos {est['pesos']/2**30:.2f} GiB | "
           f"grads {est['gradientes']/2**30:.2f} | AdamW "
@@ -178,33 +226,91 @@ def main() -> None:
         return
 
     # ---- modelo ----------------------------------------------------------
+    cppn_seed = args.cppn_seed
+    if args.cppn_init and cppn_seed is None:
+        cppn_seed = cppn_seed_from_genome(genome)
     torch.manual_seed(args.seed)
-    model = OrganismV5(spec, seed=args.seed,
-                       grad_checkpoint=args.grad_checkpoint).to(device)
+    model = OrganismV5(
+        spec, seed=args.seed, grad_checkpoint=args.grad_checkpoint,
+        cppn_seed=cppn_seed if (args.cppn_init or args.cppn_seed is not None)
+        else None,
+        cppn_strength=args.cppn_strength,
+    ).to(device)
     real_params = model.num_params()
     print(f"parâmetros reais: {real_params:,} "
           f"(spec previa {spec.params_total:,}; "
           f"ativos/token {spec.params_active:,})")
+    if cppn_seed is not None and (args.cppn_init
+                                  or args.cppn_seed is not None):
+        print(f"init CPPN V5: seed {cppn_seed}, força {args.cppn_strength:.2f}")
+
+    # Offload antes de carregar o checkpoint: evita trazer todos os
+    # experts para a GPU só para depois movê-los de volta à CPU.
+    if args.offload_experts:
+        moved = offload_moe_experts_to_cpu(model, enabled=True)
+        print(f"offload CPU: {moved:,} experts mantidos na CPU "
+              "(só os eleitos por token vão para a GPU)")
 
     steps_done = 0
-    optimizer = build_optimizer(model, spec)
-    if args.resume and ckpt_path.exists() and not args.novo:
-        saved = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    resumed_optimizer = None
+    if args.resume and saved is not None:
         same_body = (saved.get("spec") == spec.to_dict()
                      or saved.get("genome_id") == genome.genome_id())
         if same_body and saved.get("vocab_size") == tokenizer.vocab_size:
             model.load_state_dict(saved["model"])
             if "optimizer" in saved:
-                optimizer.load_state_dict(saved["optimizer"])
+                resumed_optimizer = saved["optimizer"]
             steps_done = saved.get("steps_done", 0)
             print(f"retomada: {steps_done} passos já estudados"
-                  + (", otimizador incluído" if "optimizer" in saved
+                  + (", otimizador incluído" if resumed_optimizer
                      else ", otimizador novo (corpo cresceu)"))
         else:
             print("checkpoint de outro genoma/vocab; começando do zero")
+            saved = None
     elif ckpt_path.exists() and not args.novo:
         print("checkpoint existe mas --resume não foi passado; "
               "começando do zero (use --resume para continuar)")
+
+    # ---- plano de módulos / offload / experts novos ----------------------
+    if args.treinar_modulos or args.congelar_modulos:
+        plan = configure_trainable(
+            model, include=args.treinar_modulos,
+            exclude=args.congelar_modulos)
+        print(f"plano de módulos: {plan['trainable_params']:,} treináveis "
+              f"({plan['trainable_tensors']} tensores), "
+              f"{plan['frozen_params']:,} congelados")
+    if args.treinar_experts_novos:
+        growth = (saved or {}).get("growth") or {}
+        raw_counts = (growth.get("old_experts_by_block")
+                      or (saved or {}).get("old_experts_by_block") or {})
+        old_counts = {int(k): int(v) for k, v in raw_counts.items()}
+        if not old_counts:
+            parser.error(
+                "--treinar-experts-novos requer um checkpoint crescido "
+                "com metadados de experts antigos (run_grow.py)")
+        hooks = freeze_old_experts(model, old_counts)
+        print(f"experts novos: gradiente dos antigos mascarado em "
+              f"{hooks} tensores ({len(old_counts)} blocos)")
+
+    optimizer = build_optimizer(model, spec)
+    if resumed_optimizer is not None:
+        saved_groups = resumed_optimizer.get("param_groups", [])
+        same_groups = (
+            len(saved_groups) == len(optimizer.param_groups)
+            and all(
+                len(saved_group.get("params", [])) == len(new_group["params"])
+                for saved_group, new_group
+                in zip(saved_groups, optimizer.param_groups)
+            )
+        )
+        if same_groups:
+            optimizer.load_state_dict(resumed_optimizer)
+        else:
+            print("otimizador novo (plano de módulos mudou o conjunto "
+                  "de parâmetros treináveis)")
+            resumed_optimizer = None
+    elif args.resume and saved is not None:
+        print("otimizador novo (corpo cresceu ou checkpoint sem estado)")
 
     # ---- batches ----------------------------------------------------------
     batch_size = batch_for_context(spec.context, args.token_budget)
@@ -298,11 +404,19 @@ def main() -> None:
     steps_done = best_step if best_state is not None else steps_done + total_steps
 
     # ---- checkpoint completo ----------------------------------------------
-    payload = {
+    payload = dict(saved) if saved is not None else {}
+    payload.pop("optimizer", None)
+    genome_dict = (saved.get("genome")
+                   if saved is not None and saved.get("genome") is not None
+                   else genome.to_dict())
+    genome_id = (saved.get("genome_id")
+                 if saved is not None and saved.get("genome") is not None
+                 else genome.genome_id())
+    payload.update({
         "model": model.state_dict(),
         "optimizer": optimizer.state_dict(),
-        "genome": genome.to_dict(),
-        "genome_id": genome.genome_id(),
+        "genome": genome_dict,
+        "genome_id": genome_id,
         "spec": spec.to_dict(),
         "vocab_size": tokenizer.vocab_size,
         "tokenizer_chars": trained_chars,
@@ -310,9 +424,19 @@ def main() -> None:
         "val_loss": best_val,
         "params_total": spec.params_total,
         "params_active": spec.params_active,
-    }
+    })
+    if cppn_seed is not None:
+        payload["cppn_seed"] = cppn_seed
+    if args.offload_experts:
+        payload["expert_offload"] = True
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(payload, out_path)
+    temporary = out_path.with_name(out_path.name + ".tmp")
+    try:
+        torch.save(payload, temporary)
+        temporary.replace(out_path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
     print(f"memória salva em {out_path} ({steps_done} passos acumulados)")
 
     # ---- prova de raciocínio ----------------------------------------------
@@ -342,24 +466,20 @@ def main() -> None:
     # ---- amostra ------------------------------------------------------------
     model.eval()
 
-    def sample(prompt, max_new=120, temperature=0.8):
-        ids_s = tokenizer.encode(prompt)
-        start = len(ids_s)
-        with torch.no_grad():
-            for _ in range(max_new):
-                window = torch.tensor([ids_s[-spec.context:]], device=device)
-                next_logits = model(window)[0, -1] / temperature
-                probs = torch.softmax(next_logits, dim=-1)
-                ids_s.append(torch.multinomial(probs, 1).item())
-        return tokenizer.decode(ids_s[start:])
+    def sample(prompt, max_new=120, temperature=0.8,
+               stop_strings=()):
+        return generate(
+            model, tokenizer, prompt, max_new_tokens=max_new,
+            temperature=temperature, top_k=40, top_p=0.95,
+            repetition_penalty=1.1, context=spec.context,
+            stop_strings=stop_strings, device=device,
+        )["text"]
 
     print("\namostra:")
     print(tokenizer.decode(tokenizer.encode("A biologia é"))
           + sample("A biologia é"))
-    reply = sample("Usuário: Oi!\nMaria:", max_new=32, temperature=0.6)
-    for marker in ("\nUsuário:", "\nMaria:"):
-        if marker in reply:
-            reply = reply.split(marker)[0]
+    reply = sample("Usuário: Oi!\nMaria:", max_new=32, temperature=0.6,
+                   stop_strings=DEFAULT_STOP_STRINGS)
     print(f"conversa: Usuário: Oi! | Maria:{reply}")
 
 

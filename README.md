@@ -39,11 +39,16 @@ A V5 introduz uma genética de 13 genes (estrutura + experts MoE +
 regulação + plasticidade), organismos com parâmetros **totais vs.
 ativos** honestamente contados, crescimento com herança de pesos,
 treino com BF16/acumulação/retomada e evolução com niching e
-linhagem. Ver [V5.md](V5.md).
+linhagem. A infraestrutura de formação inclui ainda init indireto por
+CPPN V5, treino por módulos (congelar corpo / treinar experts novos),
+offload de experts para CPU, poda (apoptose) de experts em novo
+checkpoint e geração com cache KV. Ver [V5.md](V5.md).
 
 ```bash
 py run_evolve_v5.py --populacao 4 --geracoes 2 --passos 40 --budget-mib 8
 py run_v5.py --genome data/genome-v5.json --budget-mib 64 --steps 500
+py run_v5.py --resume --checkpoint data/checkpoint-v5-grown.pt --treinar-experts-novos
+py run_prune.py --checkpoint data/checkpoint-v5-moe16-ciclo.pt --target-experts 8
 ```
 
 ## Estado atual (V4 — Maria)
@@ -384,6 +389,8 @@ src/genoma_llm/
   corpus_v2.py, fast_model.py, experiment_v2.py             # v2
   cppn.py, experiment_local.py, experiment_v3.py            # v3 / escala
   torch_model.py, transformer_genome.py                     # V4 (transformer)
+  genome_v5.py, organism.py, organism_torch.py              # V5 (MoE/crescimento)
+  cppn_v5.py, apoptosis.py, generation.py                   # CPPN init, poda, KV cache
   bpe.py                                                    # tokenizer BPE byte-level
   wiki_forager.py, sources.py, catalog.py, dump_importer.py # acervo e procedência
   corpus_cache.py                                           # cache de tokenização
@@ -398,6 +405,7 @@ run_experiment.py, run_experiment_v2.py, run_local.py, run_v3.py
 run_forage.py, run_dump.py, run_curriculum.py, run_v4.py
 run_semantic.py, run_semantic_eval.py
 run_experience.py, run_dialogue.py, run_evolve.py, run_ui.py
+run_v5.py, run_grow.py, run_grow_train.py, run_evolve_v5.py, run_prune.py
 tests/                                                      # unittest + verificações
 data/corpus.txt                                             # único dado versionado
 ```
