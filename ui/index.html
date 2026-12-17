@@ -1039,9 +1039,9 @@
       const job = status.job;
       document.querySelectorAll(".action-button").forEach((button) => {
         const requiresCheckpoint = button.dataset.requiresCheckpoint === "true";
-        button.disabled = Boolean(active) || (requiresCheckpoint && !hasV4);
+        button.disabled = Boolean(active) || (requiresCheckpoint && !hasAny);
         if (requiresCheckpoint) {
-          button.title = hasV4 ? "" : "Crie um corpo V4 primeiro no treino.";
+          button.title = hasAny ? "" : "Crie um corpo primeiro no treino.";
         }
       });
       const trainButton = $("trainButton");

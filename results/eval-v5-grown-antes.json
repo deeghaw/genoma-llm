@@ -1,0 +1,23 @@
+{
+  "checkpoint": "data\\checkpoint-v5-grown.pt",
+  "corpo": "V5 d=47 L=26 H=1 ctx=384 ffn=155 experts=16 topk=2 moe=15/26 total=4,366,066 ativos=1,263,946",
+  "steps_done": 44,
+  "val_loss": 6.7016,
+  "acaso": 8.3178,
+  "prova": {
+    "acertos": 52,
+    "total": 100,
+    "nota": 0.52,
+    "p_chute": 0.3821767172013334,
+    "por_tipo": {
+      "aritmetica": 0.45,
+      "comparacao": 0.7,
+      "duas_etapas": 0.5,
+      "sequencia": 0.4,
+      "silogismo": 0.55
+    }
+  },
+  "params_total": 4366066,
+  "params_active": 1263946,
+  "seed": 12345
+}

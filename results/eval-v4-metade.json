@@ -1,0 +1,23 @@
+{
+  "checkpoint": "data\\checkpoint-metade.pt",
+  "corpo": "V4 d_model=640 camadas=3 cabecas=16 contexto=512 ffn=1606 params=16,675,538 preset=metade",
+  "steps_done": 2600,
+  "val_loss": 3.4082,
+  "acaso": 8.3178,
+  "prova": {
+    "acertos": 54,
+    "total": 100,
+    "nota": 0.54,
+    "p_chute": 0.24205920680364576,
+    "por_tipo": {
+      "aritmetica": 0.25,
+      "comparacao": 0.4,
+      "duas_etapas": 0.5,
+      "sequencia": 0.65,
+      "silogismo": 0.9
+    }
+  },
+  "params_total": 16680274,
+  "params_active": null,
+  "seed": 12345
+}
