@@ -85,6 +85,44 @@ class DashboardCommandTests(unittest.TestCase):
             str(Path("data") / "checkpoint-leve.pt")
         ))
 
+    def test_semantic_command_writes_v4_and_v5_outputs(self):
+        v4 = build_command("semantic", {
+            "preset": "metade",
+            "checkpoint": "checkpoint-dialogo.pt",
+            "steps": 150,
+            "examples": 1200,
+        })
+        self.assertEqual(v4[1], "run_semantic.py")
+        self.assertEqual(v4[v4.index("--checkpoint") + 1], (
+            str(Path("data") / "checkpoint-dialogo.pt")
+        ))
+        self.assertEqual(v4[v4.index("--saida") + 1], (
+            str(Path("data") / "checkpoint-dialogo.pt")
+        ))
+        self.assertEqual(v4[v4.index("--passos") + 1], "150")
+        self.assertEqual(v4[v4.index("--exemplos") + 1], "1200")
+
+        v5 = build_command("semantic", {
+            "preset": "metade",
+            "checkpoint": "checkpoint-v5-grown.pt",
+        })
+        self.assertEqual(v5[v5.index("--saida") + 1], (
+            str(Path("data") / "checkpoint-v5-grown.pt")
+        ))
+
+    def test_semantic_command_rejects_untrusted_checkpoint(self):
+        with self.assertRaises(ValueError):
+            build_command("semantic", {
+                "preset": "metade",
+                "checkpoint": "..\\outside.pt",
+            })
+        with self.assertRaises(ValueError):
+            build_command("semantic", {
+                "preset": "metade",
+                "checkpoint": "checkpoint-v5.pt",
+                "steps": 0,
+            })
+
     def test_v5_commands_build_safe_arguments(self):
         train = build_command("train_v5", {
             "checkpoint": "checkpoint-v5.pt",
@@ -259,6 +297,8 @@ class DashboardCommandTests(unittest.TestCase):
             'id="checkpointHint"',
             'id="trainButton"',
             'data-action="experience" data-requires-checkpoint="true"',
+            'data-action="semantic" data-requires-checkpoint="true"',
+            'id="semanticCheckpoint"',
             'data-action="forage" data-mode="dump"',
             'data-action="forage" data-mode="curadoria"',
             'data-action="forage" data-mode="gutenberg"',

@@ -701,7 +701,7 @@
           <span class="tag">V4 + V5</span>
         </div>
         <div class="pipeline" aria-label="Fluxo de prática">
-          <span>Experiência STaR</span><b>→</b><span>Diálogo SFT</span>
+          <span>Experiência STaR</span><b>→</b><span>Diálogo SFT</span><b>→</b><span>Semântica SFT</span>
         </div>
 
         <div class="action-card">
@@ -726,6 +726,19 @@
               <div class="control"><label for="dialogueSteps">Passos</label><input id="dialogueSteps" type="number" min="50" max="2000" value="400"></div>
             </div>
             <button class="button action-button" data-action="dialogue" data-requires-checkpoint="true" disabled>Ensinar diálogo</button>
+          </div>
+        </div>
+
+        <div class="action-card">
+          <div class="action-top"><div><h3>Ensinar semântica</h3><p>SFT no currículo semântico com máscara só nas falas da Maria: definições, relações, memória e abstenção. Grava no próprio checkpoint de origem, com backup .bak antes de sobrescrever.</p></div><span class="tag">SFT</span></div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="semanticPreset">Preset (só V4)</label><select id="semanticPreset"><option value="metade">metade</option><option value="leve">leve</option><option value="crescimento">crescimento</option></select></div>
+              <div class="control"><label for="semanticCheckpoint">Checkpoint de origem</label><select id="semanticCheckpoint" class="ck-all"></select></div>
+              <div class="control"><label for="semanticSteps">Passos</label><input id="semanticSteps" type="number" min="10" max="2000" value="300"></div>
+              <div class="control"><label for="semanticExamples">Exemplos</label><input id="semanticExamples" type="number" min="100" max="20000" value="3000"></div>
+            </div>
+            <button class="button action-button" data-action="semantic" data-requires-checkpoint="true" disabled>Ensinar semântica</button>
           </div>
         </div>
       </article>
@@ -1196,6 +1209,10 @@
         preset: $("experiencePreset").value, checkpoint: $("experienceCheckpoint").value,
         rounds: Number($("rounds").value), problems: Number($("problems").value), attempts: 8
       };
+      if (action === "semantic") return {
+        preset: $("semanticPreset").value, checkpoint: $("semanticCheckpoint").value,
+        steps: Number($("semanticSteps").value), examples: Number($("semanticExamples").value)
+      };
       return { preset: $("dialoguePreset").value, checkpoint: $("dialogueCheckpoint").value, steps: Number($("dialogueSteps").value) };
     }
     document.querySelectorAll(".action-button").forEach((button) => {
@@ -1213,7 +1230,8 @@
     for (const [checkpointId, presetId] of [
       ["trainCheckpoint", "trainPreset"],
       ["experienceCheckpoint", "experiencePreset"],
-      ["dialogueCheckpoint", "dialoguePreset"]
+      ["dialogueCheckpoint", "dialoguePreset"],
+      ["semanticCheckpoint", "semanticPreset"]
     ]) {
       $(checkpointId).addEventListener("change", (event) => {
         const match = event.target.value.match(/^checkpoint-(leve|metade|crescimento)\.pt$/);

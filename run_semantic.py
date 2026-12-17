@@ -1,16 +1,18 @@
 """SFT semântico da Maria: currículo grounded no transformer existente.
 
-Carrega um checkpoint (por padrão `data/checkpoint-dialogo.pt`), treina
-em diálogos gerados pelo agente semântico com máscara apenas nos turnos
-da Maria e valida em molduras/conceitos reservados. A arquitetura neural
-não muda: só os pesos do corpo são ajustados.
+Carrega um checkpoint V4 (por padrão `data/checkpoint-dialogo.pt`) ou V5
+(`checkpoint-v5*.pt`, detectado pela chave `spec`), treina em diálogos
+gerados pelo agente semântico com máscara apenas nos turnos da Maria e
+valida em molduras/conceitos reservados. A arquitetura neural não muda:
+só os pesos do corpo são ajustados.
 
-O checkpoint de origem nunca é sobrescrito. A saída padrão é
-`data/checkpoint-semantico.pt`; se ela já existir, uma cópia de backup
-com carimbo de tempo é criada antes de salvar (rollback).
+O checkpoint de saída pode ser o próprio de origem (gravação atômica com
+backup `.bak` antes de sobrescrever). A saída padrão é
+`data/checkpoint-semantico.pt` para V4 e `<nome>-semantico.pt` para V5.
 
 Uso:
     py run_semantic.py [--passos 300] [--exemplos 3000]
+    py run_semantic.py --checkpoint data/checkpoint-v5.pt
 """
 from __future__ import annotations
 
@@ -109,21 +111,16 @@ def save_checkpoint_atomic(payload: dict, out: str | Path) -> Path | None:
     return backup
 
 
-def resolve_paths(checkpoint: str | None, preset: str,
-                  output: str) -> tuple[Path, Path]:
+def resolve_source(checkpoint: str | None, preset: str) -> Path:
     if checkpoint:
         source = Path(checkpoint)
     else:
         preferred = Path("data/checkpoint-dialogo.pt")
         source = preferred if preferred.is_file() else Path(
             f"data/checkpoint-{preset}.pt")
-    target = Path(output)
     if not source.is_file():
         raise FileNotFoundError(f"checkpoint de origem não encontrado: {source}")
-    if target.exists() and target.resolve() == source.resolve():
-        raise ValueError(
-            "o checkpoint de origem nunca é sobrescrito; escolha outra saída")
-    return source, target
+    return source
 
 
 def main() -> None:
@@ -135,17 +132,21 @@ def main() -> None:
     parser.add_argument("--batch", type=int, default=16)
     parser.add_argument("--taxa", type=float, default=None,
                         help="lr opcional (padrão: lr do corpo / 2)")
-    parser.add_argument("--preset", default="metade")
+    parser.add_argument("--preset", default="metade",
+                        help="preset V4; ignorado se o checkpoint for V5")
     parser.add_argument("--checkpoint", default=None,
-                        help="checkpoint de origem (padrão: dialogo ou preset)")
-    parser.add_argument("--saida", default=SEMANTIC_OUTPUT,
-                        help="checkpoint de saída (origem nunca é alterada)")
+                        help="checkpoint de origem V4 ou V5 "
+                             "(padrão: dialogo ou preset)")
+    parser.add_argument("--saida", default=None,
+                        help="checkpoint de saída (padrão: "
+                             "checkpoint-semantico.pt para V4, "
+                             "<nome>-semantico.pt para V5)")
     parser.add_argument("--seed", type=int, default=23)
     args = parser.parse_args()
 
     try:
-        source, out = resolve_paths(args.checkpoint, args.preset, args.saida)
-    except (FileNotFoundError, ValueError) as exc:
+        source = resolve_source(args.checkpoint, args.preset)
+    except FileNotFoundError as exc:
         parser.error(str(exc))
 
     import torch
@@ -154,19 +155,36 @@ def main() -> None:
     if device == "cuda":
         torch.cuda.set_per_process_memory_fraction(0.9, 0)
     saved = torch.load(source, map_location=device, weights_only=False)
-    if saved.get("preset") not in (None, args.preset):
-        parser.error(
-            f"o checkpoint pertence ao preset {saved['preset']!r}, "
-            f"não {args.preset!r}"
-        )
-    genome = saved["genome"]
+    is_v5 = "spec" in saved
     tokenizer = BPETokenizer.load(
         Path(f"data/tokenizer-{saved['vocab_size']}.json"))
-    budget = {"leve": 4096, "metade": 65536, "crescimento": 131072}[args.preset]
-    shape = develop(genome, budget, tokenizer.vocab_size)
-    model = build_model(shape, tokenizer.vocab_size).to(device)
-    model.load_state_dict(saved["model"])
-    print(f"Maria carregada: {shape.describe()} | backend {device}")
+    if is_v5:
+        from genoma_llm.organism import OrganismSpec
+        from genoma_llm.organism_torch import OrganismV5
+        shape = OrganismSpec.from_dict(saved["spec"])
+        genome = saved.get("genome")
+        model = OrganismV5(shape, seed=args.seed).to(device)
+        model.load_state_dict(saved["model"])
+    else:
+        if saved.get("preset") not in (None, args.preset):
+            parser.error(
+                f"o checkpoint pertence ao preset {saved['preset']!r}, "
+                f"não {args.preset!r}"
+            )
+        genome = saved["genome"]
+        budget = {"leve": 4096, "metade": 65536,
+                  "crescimento": 131072}[args.preset]
+        shape = develop(genome, budget, tokenizer.vocab_size)
+        model = build_model(shape, tokenizer.vocab_size).to(device)
+        model.load_state_dict(saved["model"])
+    if args.saida:
+        out = Path(args.saida)
+    elif is_v5:
+        out = source.with_name(f"{source.stem}-semantico.pt")
+    else:
+        out = Path(SEMANTIC_OUTPUT)
+    print(f"Maria carregada: {shape.describe()} | backend {device}"
+          + (" | corpo V5" if is_v5 else ""))
     print(f"origem: {source} | saída: {out}")
 
     val_count = args.validacao if args.validacao is not None else max(
@@ -314,6 +332,8 @@ def main() -> None:
         "semantic_exemplos": args.exemplos,
         "semantic_validacao": val_count,
     }
+    if is_v5:
+        payload["spec"] = shape.to_dict()
     for key in (
         "diario_experiencia", "curriculo_repeticoes", "dialogo_repeticoes",
         "dialogo_passos", "dialogo_val_loss",
@@ -337,7 +357,10 @@ def main() -> None:
     )
     if backup:
         print(f"backup do checkpoint anterior: {backup}")
-    print(f"checkpoint semântico salvo em {out} (origem intacta: {source})")
+    note = ("checkpoint de origem atualizado"
+            if out.resolve() == source.resolve()
+            else "checkpoint original intacto")
+    print(f"checkpoint semântico salvo em {out} ({note})")
 
 
 if __name__ == "__main__":

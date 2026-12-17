@@ -244,9 +244,10 @@ quando não há evidência. No chat local, **Camada semântica beta** vem
 ativada por padrão; desmarque-a para comparar com a geração original.
 Perguntas fora do escopo semântico recorrem ao checkpoint carregado.
 
-O currículo opcional ensina a superfície de resposta sem atualizar o
-checkpoint de origem; a saída padrão é um checkpoint separado e com
-backup antes de sobrescrita:
+O currículo opcional ensina a superfície de resposta; a saída padrão é
+um checkpoint separado e com backup antes de sobrescrita (o `--saida`
+pode apontar para o próprio checkpoint de origem — é o que a interface
+faz na etapa de semântica do fluxo de prática):
 
 ```powershell
 py run_semantic.py --checkpoint data/checkpoint-dialogo.pt

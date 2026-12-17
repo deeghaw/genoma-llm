@@ -298,6 +298,16 @@ def build_command(action: str, payload: dict) -> list[str]:
             "--saida", str(Path("data") / checkpoint),
             "--passos", str(_integer(payload, "steps", 400, 50, 2000)),
         ]
+    if action == "semantic":
+        preset = _preset(payload)
+        checkpoint = _practice_checkpoint(payload, preset)
+        return [
+            sys.executable, "run_semantic.py", "--preset", preset,
+            "--checkpoint", str(Path("data") / checkpoint),
+            "--saida", str(Path("data") / checkpoint),
+            "--passos", str(_integer(payload, "steps", 300, 10, 2000)),
+            "--exemplos", str(_integer(payload, "examples", 3000, 100, 20000)),
+        ]
     if action == "forage":
         mode = payload.get("mode")
         if not isinstance(mode, str) or mode not in FORAGE_MODES:
