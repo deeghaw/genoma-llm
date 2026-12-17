@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 from genoma_llm.genome_v5 import GenomeV5, GENE_NAMES
 from genoma_llm.organism import (batch_for_context, develop_v5,
                                  estimate_training_bytes, grow_spec,
-                                 inherit_weights)
+                                 inherit_weights, moeify_spec)
 
 VOCAB = 512
 BUDGET = 8 * 1024 * 1024  # 8 MiB -> ~2M parâmetros
@@ -151,6 +151,29 @@ def test_grow_context_keeps_old_positions():
     inherit_weights(parent, child)
     assert torch.equal(child.state_dict()["pos.weight"][:spec.context],
                        parent.state_dict()["pos.weight"])
+
+
+def test_moeify_preserves_function_and_grows_params():
+    torch = pytest.importorskip("torch")
+    from genoma_llm.organism_torch import OrganismV5
+
+    genome = GenomeV5.default()
+    spec = _spec(genome)
+    parent = OrganismV5(spec, seed=0).eval()
+
+    moe_spec = moeify_spec(spec, n_experts=8, top_k=1)
+    assert moe_spec.params_total > spec.params_total
+    assert moe_spec.params_active < moe_spec.params_total
+    child = OrganismV5(moe_spec, seed=1).eval()
+    inherit_weights(parent, child)
+
+    x = torch.randint(0, VOCAB, (2, min(16, spec.context)))
+    with torch.no_grad():
+        parent_logits = parent(x)
+        child_logits = child(x)
+    # Todos os experts nascem cópias da FFN densa: a banca MoE
+    # reproduz exatamente a função do bloco denso.
+    assert torch.allclose(parent_logits, child_logits, atol=1e-5)
 
 
 def test_estimate_training_bytes_positive():

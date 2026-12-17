@@ -91,6 +91,51 @@ class SemanticUnderstandingTests(unittest.TestCase):
             ]
             self.assertTrue(reserved_folded.isdisjoint(turns), example)
 
+    def test_learning_and_third_party_questions_route_correctly(self):
+        from genoma_llm.intent import classify_intent
+
+        self.assertEqual(
+            classify_intent("Como você aprende?").intent, "aprendizagem")
+        self.assertEqual(
+            classify_intent("O que você está aprendendo?").intent,
+            "aprendizagem")
+        self.assertEqual(
+            classify_intent("Quem é o presidente do Brasil?").intent,
+            "pergunta_geral")
+        self.assertEqual(
+            classify_intent("Quem é você?").intent, "identidade")
+        self.assertEqual(
+            classify_intent("Como é seu nome?").intent, "identidade")
+
+    def test_learning_question_gets_varied_truthful_answer(self):
+        agent = SemanticAgent(use_fallback=False)
+        first = agent.chat("Como você aprende?")
+        self.assertEqual(first.route, "social")
+        self.assertIn("aprend", fold(first.text))
+
+        agent.chat("Quem é você?")
+        second = agent.chat("Como você aprende de novo?")
+        self.assertEqual(second.intent, "aprendizagem")
+
+    def test_social_replies_vary_and_name_is_used(self):
+        agent = SemanticAgent(use_fallback=False)
+        agent.chat("Oi!")
+        agent.chat("Meu nome é Rodrigo.")
+        replies = [
+            agent.chat(greeting).text
+            for greeting in ("Olá!", "Oi!", "Bom dia!")
+        ]
+        self.assertGreater(len(set(replies)), 1)
+        self.assertTrue(any("rodrigo" in fold(r) for r in replies))
+
+    def test_repeated_question_is_acknowledged(self):
+        agent = SemanticAgent(use_fallback=False)
+        agent.chat("O pinguim voa?")
+        repeated = agent.chat("O pinguim voa?")
+        again = agent.chat("O pinguim voa?")
+        self.assertTrue(repeated.text.startswith("Como eu disse antes:"))
+        self.assertEqual(repeated.text, again.text)
+
     def test_held_out_semantic_benchmark_and_intents_meet_threshold(self):
         semantic = run_agent_condition(use_fallback=False)
         intents = evaluate_intents()

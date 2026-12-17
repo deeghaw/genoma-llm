@@ -23,7 +23,8 @@ _STOPWORDS = {
     "minha", "na", "nas", "no", "nos", "o", "os", "ou", "para", "por",
     "qual", "quais", "que", "se", "sobre", "um", "uma", "umas", "uns", "é",
     "são", "fale", "falar", "explique", "explicar", "pesquise", "pesquisar",
-    "conte", "diga", "defina", "definir",
+    "conte", "diga", "defina", "definir", "quem", "onde", "quando",
+    "quanto", "quantos", "quantas", "porque", "sera", "será",
 }
 
 

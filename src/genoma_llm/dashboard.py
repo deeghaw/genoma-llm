@@ -250,7 +250,7 @@ def build_command(action: str, payload: dict) -> list[str]:
             out_name = f"{stem}-grown.pt"
         if not isinstance(out_name, str) or not V5_CHECKPOINT_RE.fullmatch(out_name):
             raise ValueError("Checkpoint de saída inválido.")
-        return [
+        command = [
             sys.executable, "run_grow.py",
             "--checkpoint", str(Path("data") / _v5_checkpoint(payload)),
             "--add-layers", str(_integer(payload, "add_layers", 2, 0, 32)),
@@ -259,6 +259,40 @@ def build_command(action: str, payload: dict) -> list[str]:
             "--seed", str(_integer(payload, "seed", 0, 0, 100000)),
             "--out", str(Path("data") / out_name),
         ]
+        moe_experts = _integer(payload, "moe_experts", 0, 0, 32)
+        if moe_experts:
+            command += [
+                "--moe-experts", str(moe_experts),
+                "--moe-topk", str(_integer(payload, "moe_topk", 1, 1, 4)),
+            ]
+        return command
+    if action == "grow_train":
+        # Crescimento contínuo: expande o corpo e já retoma o treino
+        # no descendente, numa única tarefa encadeada (run_grow_train).
+        command = [
+            sys.executable, "run_grow_train.py",
+            "--checkpoint", str(Path("data") / _v5_checkpoint(payload)),
+            "--add-layers", str(_integer(payload, "add_layers", 0, 0, 32)),
+            "--add-experts", str(_integer(payload, "add_experts", 0, 0, 2)),
+            "--add-context", str(_integer(payload, "add_context", 0, 0, 1024)),
+            "--seed", str(_integer(payload, "seed", 0, 0, 100000)),
+            "--steps", str(_integer(payload, "steps", 500, 10, 20000)),
+            "--budget-mib", str(_number(payload, "budget_mib", 128.0,
+                                        4.0, 512.0)),
+            "--token-budget", str(_integer(payload, "token_budget", 16384,
+                                           1024, 131072)),
+            "--vram-frac", str(_number(payload, "vram_frac", 0.9,
+                                       0.3, 0.98)),
+        ]
+        moe_experts = _integer(payload, "moe_experts", 0, 0, 32)
+        if moe_experts:
+            command += [
+                "--moe-experts", str(moe_experts),
+                "--moe-topk", str(_integer(payload, "moe_topk", 1, 1, 4)),
+            ]
+        if payload.get("grad_checkpoint") is True:
+            command.append("--grad-checkpoint")
+        return command
     if action == "curriculum":
         return [
             sys.executable, "run_curriculum.py",
@@ -1279,10 +1313,13 @@ class DashboardState:
                 reply = self.semantic_agent.chat(
                     user_text, history=messages, use_fallback=False,
                 )
-                if (reply.route == "abstencao" and reply.intent in {
-                    "pergunta_definicao", "pergunta_relacao",
-                    "pergunta_composicao", "pergunta_geral", "pedido",
-                }):
+                if (reply.route == "abstencao" and (
+                    reply.intent in {
+                        "pergunta_definicao", "pergunta_relacao",
+                        "pergunta_composicao", "pergunta_geral", "pedido",
+                    }
+                    or user_text.strip().endswith("?")
+                )):
                     research = self.skill_router.run_research(user_text)
                     if research.success:
                         return {

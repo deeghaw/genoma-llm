@@ -666,15 +666,34 @@
         </div>
 
         <div class="action-card">
-          <div class="action-top"><div><h3>Crescer um organismo</h3><p>Expande um checkpoint V5 — mais blocos, mais experts MoE ou mais contexto — herdando os pesos compatíveis. Salva um checkpoint novo; o original fica intacto.</p></div><span class="tag">run_grow.py</span></div>
+          <div class="action-top"><div><h3>Crescer um organismo</h3><p>Expande um checkpoint V5 — mais blocos, mais experts MoE ou mais contexto — herdando os pesos compatíveis. Corpo denso pode virar MoE (a FFN atual vira todos os experts). Salva um checkpoint novo; o original fica intacto.</p></div><span class="tag">run_grow.py</span></div>
           <div class="action-bottom">
             <div class="controls-grid">
               <div class="control"><label for="growCheckpoint">Checkpoint V5 de origem</label><select id="growCheckpoint" class="ck-v5"></select></div>
               <div class="control"><label for="growLayers">+ blocos</label><input id="growLayers" type="number" min="0" max="32" value="2"></div>
               <div class="control"><label for="growExperts">Experts</label><select id="growExperts"><option value="0">manter</option><option value="1">dobrar blocos MoE</option></select></div>
               <div class="control"><label for="growContext">+ contexto</label><select id="growContext"><option value="0">manter</option><option value="128">+128</option><option value="256">+256</option><option value="512">+512</option><option value="1024">+1024</option></select></div>
+              <div class="control"><label for="growMoeExperts">Converter FFN p/ MoE</label><select id="growMoeExperts"><option value="0">manter denso</option><option value="8">8 experts</option><option value="16">16 experts</option><option value="32">32 experts</option></select></div>
+              <div class="control"><label for="growMoeTopk">Experts ativos/token</label><select id="growMoeTopk"><option value="1">1</option><option value="2">2</option></select></div>
             </div>
             <button class="button secondary action-button" data-action="grow">Criar descendente</button>
+          </div>
+        </div>
+
+        <div class="action-card">
+          <div class="action-top"><div><h3>Crescer e treinar (contínuo)</h3><p>Uma tarefa só: expande o checkpoint (MoE/blocos/contexto), salva o descendente e já continua o treino V5 nele. Repita o ciclo para crescer aos poucos sem estourar a VRAM — o original nunca é alterado.</p></div><span class="tag">run_grow_train.py</span></div>
+          <div class="action-bottom">
+            <div class="controls-grid">
+              <div class="control"><label for="growTrainCheckpoint">Checkpoint V5 de origem</label><select id="growTrainCheckpoint" class="ck-v5"></select></div>
+              <div class="control"><label for="growTrainMoeExperts">Converter FFN p/ MoE</label><select id="growTrainMoeExperts"><option value="0">manter</option><option value="8">8 experts</option><option value="16">16 experts</option><option value="32">32 experts</option></select></div>
+              <div class="control"><label for="growTrainMoeTopk">Experts ativos/token</label><select id="growTrainMoeTopk"><option value="1">1</option><option value="2">2</option></select></div>
+              <div class="control"><label for="growTrainLayers">+ blocos</label><input id="growTrainLayers" type="number" min="0" max="32" value="0"></div>
+              <div class="control"><label for="growTrainContext">+ contexto</label><select id="growTrainContext"><option value="0">manter</option><option value="128">+128</option><option value="256">+256</option><option value="512">+512</option><option value="1024">+1024</option></select></div>
+              <div class="control"><label for="growTrainSteps">Passos de treino</label><input id="growTrainSteps" type="number" min="10" max="20000" value="500"></div>
+              <div class="control"><label for="growTrainTokens">Tokens/passo</label><input id="growTrainTokens" type="number" min="1024" max="131072" value="16384"></div>
+              <div class="control"><label class="semantic-toggle" style="display:inline-flex;align-items:center;gap:6px"><input id="growTrainGradCkpt" type="checkbox" checked> grad checkpoint</label></div>
+            </div>
+            <button class="button secondary action-button" data-action="grow_train">Crescer e treinar</button>
           </div>
         </div>
 
@@ -1203,7 +1222,19 @@
         checkpoint: $("growCheckpoint").value || "checkpoint-v5.pt",
         add_layers: Number($("growLayers").value),
         add_experts: Number($("growExperts").value),
-        add_context: Number($("growContext").value)
+        add_context: Number($("growContext").value),
+        moe_experts: Number($("growMoeExperts").value),
+        moe_topk: Number($("growMoeTopk").value)
+      };
+      if (action === "grow_train") return {
+        checkpoint: $("growTrainCheckpoint").value || "checkpoint-v5.pt",
+        moe_experts: Number($("growTrainMoeExperts").value),
+        moe_topk: Number($("growTrainMoeTopk").value),
+        add_layers: Number($("growTrainLayers").value),
+        add_context: Number($("growTrainContext").value),
+        steps: Number($("growTrainSteps").value),
+        token_budget: Number($("growTrainTokens").value),
+        grad_checkpoint: $("growTrainGradCkpt").checked
       };
       if (action === "experience") return {
         preset: $("experiencePreset").value, checkpoint: $("experienceCheckpoint").value,

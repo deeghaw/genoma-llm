@@ -161,6 +161,21 @@ class DashboardCommandTests(unittest.TestCase):
                          str(Path("data") / "checkpoint-v5-grown.pt"))
         self.assertIn("--add-layers", grow)
 
+        moe = build_command("grow", {
+            "checkpoint": "checkpoint-v5.pt",
+            "moe_experts": 16, "moe_topk": 2,
+        })
+        self.assertEqual(moe[moe.index("--moe-experts") + 1], "16")
+        self.assertEqual(moe[moe.index("--moe-topk") + 1], "2")
+
+        cycle = build_command("grow_train", {
+            "checkpoint": "checkpoint-v5.pt",
+            "moe_experts": 8, "steps": 300,
+        })
+        self.assertEqual(cycle[1], "run_grow_train.py")
+        self.assertEqual(cycle[cycle.index("--moe-experts") + 1], "8")
+        self.assertEqual(cycle[cycle.index("--steps") + 1], "300")
+
     def test_v5_commands_reject_untrusted_names(self):
         for action, payload in (
             ("train_v5", {"checkpoint": "..\\outside.pt"}),

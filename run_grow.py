@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from genoma_llm.genome_v5 import GenomeV5
-from genoma_llm.organism import grow_spec, inherit_weights
+from genoma_llm.organism import (grow_spec, inherit_weights, moeify_spec)
 from genoma_llm.organism_torch import OrganismV5
 from genoma_llm.organism import OrganismSpec
 
@@ -41,6 +41,11 @@ def main() -> None:
                         help="1 = dobra experts dos blocos MoE")
     parser.add_argument("--add-context", type=int, default=0,
                         help="soma tokens à janela (múltiplos de 128)")
+    parser.add_argument("--moe-experts", type=int, default=0,
+                        help="converte FFNs densas em MoE com N experts "
+                             "(o corpo denso atual não tem experts)")
+    parser.add_argument("--moe-topk", type=int, default=1,
+                        help="experts ativos por token nos blocos MoE")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
@@ -52,16 +57,21 @@ def main() -> None:
     if "spec" not in saved:
         print("checkpoint não tem 'spec' — só funciona com checkpoints V5")
         return
-    spec_old = OrganismSpec.from_dict(saved["spec"])
-    spec_new = grow_spec(spec_old, add_layers=args.add_layers,
+    spec_parent = OrganismSpec.from_dict(saved["spec"])
+    spec_base = spec_parent
+    if args.moe_experts:
+        spec_base = moeify_spec(spec_parent, args.moe_experts,
+                                top_k=args.moe_topk)
+        print(f"após moeify: {spec_base.describe()}")
+    spec_new = grow_spec(spec_base, add_layers=args.add_layers,
                          add_experts=args.add_experts,
                          add_context=args.add_context,
                          rng=__import__("random").Random(args.seed))
-    print(f"pai:  {spec_old.describe()}")
+    print(f"pai:  {spec_parent.describe()}")
     print(f"filho: {spec_new.describe()}")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    parent = OrganismV5(spec_old, seed=0).to(device)
+    parent = OrganismV5(spec_parent, seed=0).to(device)
     parent.load_state_dict(saved["model"])
     child = OrganismV5(spec_new, seed=args.seed).to(device)
     copied = inherit_weights(parent, child)

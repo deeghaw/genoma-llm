@@ -28,8 +28,8 @@ from .intent import IntentClassifier, IntentResult, classify_intent
 from .semantic_memory import (NEGATIVE_OF, TRAIT_PAIRS, LearnResult,
                               SemanticMemory, build_seed_memory)
 from .semantic_parser import Query, parse_facts, parse_question
-from .semantic_text import (canonical_term, cap_first, fold, format_list,
-                            split_sentences)
+from .semantic_text import (canonical_term, cap_first, clean_spaces, fold,
+                            format_list, split_sentences)
 
 PRESENT = {
     "voar": "voa", "nadar": "nada", "correr": "corre", "latir": "late",
@@ -74,6 +74,73 @@ _DEFINITIONAL_INTENTS = {
     "pergunta_definicao", "pergunta_relacao", "pergunta_composicao",
     "pergunta_geral",
 }
+
+_SOCIAL_INTENTS = {
+    "saudacao", "despedida", "agradecimento", "estado",
+    "identidade", "capacidades", "aprendizagem",
+}
+
+# Pools de variantes para respostas sociais: a escolha é determinística
+# (contador por intenção), então a conversa continua reproduzível sem
+# repetir a mesma frase em todo turno.
+_GREETING_PLAIN = [
+    "Olá{suffix}! Eu sou a Maria. Em que posso ajudar?",
+    "Oi{suffix}! Que bom te ver por aqui. Sou a Maria — em que posso ajudar?",
+    "Olá{suffix}! Eu sou a Maria, sua assistente de conversação. Como posso ajudar?",
+]
+_GREETING_WELL = [
+    "Olá{suffix}! Estou bem, obrigada por perguntar! Em que posso ajudar?",
+    "Tudo bem, obrigada! E você{suffix}? Em que posso ajudar?",
+    "Vou bem, obrigada! Como posso ajudar você hoje?",
+]
+_FEELING = [
+    "Estou bem, obrigada por perguntar! Em que posso ajudar?",
+    "Tudo bem por aqui, obrigada! E você, como está?",
+    "Vou bem! Gosto de aprender coisas novas. Em que posso ajudar?",
+]
+_FAREWELL = [
+    "Até logo{suffix}! Foi bom conversar com você.",
+    "Tchau{suffix}! Até a próxima.",
+    "Até mais! Foi um prazer conversar. Cuide-se bem.",
+]
+_THANKS = [
+    "De nada! Fico feliz em ajudar.",
+    "Por nada! Se precisar de mais alguma coisa, é só perguntar.",
+    "De nada{suffix}! Foi um prazer ajudar.",
+]
+_IDENTITY = [
+    "Eu sou a Maria, uma inteligência artificial com uma camada "
+    "semântica e um pequeno transformer próprio em português. "
+    "Posso conversar, explicar conceitos, relacionar ideias e "
+    "aprender com você.",
+    "Eu sou a Maria — uma IA com memória semântica e um pequeno "
+    "transformer em português. Adoro conversar, explicar ideias e "
+    "aprender com você.",
+    "Chamo-me Maria. Guardo o que aprendo numa memória semântica e "
+    "gero texto com um transformer próprio. Posso conversar e me "
+    "ensinar coisas novas.",
+]
+_CAPABILITIES = [
+    "Posso definir conceitos, responder relações e comparações, "
+    "lembrar do contexto da conversa, aprender fatos novos, "
+    "corrigir o que aprendi e fazer contas simples.",
+    "Consigo explicar ideias, relacionar conceitos, guardar o que "
+    "você me ensina e resolver problemas de matemática e lógica.",
+    "Posso conversar, pesquisar no meu acervo local, aprender fatos "
+    "novos com você e fazer contas. Também sei dizer quando não sei "
+    "algo.",
+]
+_LEARNING = [
+    "Aprendo de três formas: guardo fatos que você afirma numa "
+    "memória semântica, busco trechos no meu acervo local de textos "
+    "e continuo sendo treinada como transformer.",
+    "Cada fato que você me diz vira uma relação na minha memória "
+    "semântica; para conhecimento geral eu consulto o acervo local. "
+    "Também aprendo com os exercícios de treino.",
+    "Meu aprendizado é híbrido: memória semântica para o que "
+    "conversamos, acervo de textos para consulta e treino contínuo "
+    "do modelo neural.",
+]
 
 
 @dataclass
@@ -185,6 +252,10 @@ class SemanticAgent:
         self.classifier = classifier or _DEFAULT_CLASSIFIER
         self.last_query: Query | None = None
         self.last_semantic_question: str | None = None
+        self._variant_counts: dict[str, int] = {}
+        self._qa_cache: dict[str, str] = {}
+        self._pending_question: str | None = None
+        self._pending_repeat = False
 
     # ------------------------------------------------------------------
     # Preparação de estado / histórico
@@ -195,6 +266,10 @@ class SemanticAgent:
         self.history = []
         self.last_query = None
         self.last_semantic_question = None
+        self._variant_counts = {}
+        self._qa_cache = {}
+        self._pending_question = None
+        self._pending_repeat = False
 
     def _replay_history(self, history: list[dict], current_text: str) -> None:
         messages = [
@@ -254,6 +329,14 @@ class SemanticAgent:
         sentences = split_sentences(text)
         question_sentences = [s for s in sentences if s.strip().endswith("?")]
         question_part = question_sentences[-1].strip() if question_sentences else None
+        if question_part:
+            self._pending_question = clean_spaces(
+                re.sub(r"[^a-z0-9\s]+", " ", fold(question_part)))
+            self._pending_repeat = (
+                self._pending_question in self._qa_cache)
+        else:
+            self._pending_question = None
+            self._pending_repeat = False
         premise_sentences = [
             s for s in sentences if not s.strip().endswith("?")
         ]
@@ -354,10 +437,7 @@ class SemanticAgent:
                                 memory_updates)
 
         # Rota 8: conversa social.
-        if intent_res.intent in {
-            "saudacao", "despedida", "agradecimento", "estado",
-            "identidade", "capacidades",
-        }:
+        if intent_res.intent in _SOCIAL_INTENTS:
             reply = self._answer_social(text, intent_res)
             return self._finish(text, self._attach_intent(reply, intent_res),
                                 memory_updates)
@@ -384,6 +464,14 @@ class SemanticAgent:
                 memory_updates: list[str] | None = None) -> AgentReply:
         if memory_updates:
             reply.memory_updated = list(memory_updates)
+        if self._pending_question:
+            previous = self._qa_cache.get(self._pending_question)
+            if previous is not None and previous == reply.text:
+                reply.text = "Como eu disse antes: " + reply.text
+            else:
+                self._qa_cache[self._pending_question] = reply.text
+            self._pending_question = None
+            self._pending_repeat = False
         self.state.observe_assistant(reply.text)
         self.history.append({"role": "user", "content": text})
         self.history.append({"role": "assistant", "content": reply.text})
@@ -894,49 +982,63 @@ class SemanticAgent:
     # ------------------------------------------------------------------
     # Conversa social
     # ------------------------------------------------------------------
+    def _pick_variant(self, key: str, pool: list[str]) -> str:
+        index = self._variant_counts.get(key, 0) % len(pool)
+        self._variant_counts[key] = self._variant_counts.get(key, 0) + 1
+        return pool[index]
+
     def _answer_social(self, text: str, intent_res: IntentResult) -> AgentReply:
         folded = fold(text)
         name = self.state.user_name
         suffix = f", {name}" if name else ""
-        if intent_res.intent == "saudacao":
+        intent = intent_res.intent
+        if intent == "saudacao":
             if "tudo bem" in folded or "como" in folded:
                 return AgentReply(
-                    f"Olá{suffix}! Estou bem, obrigada por perguntar. "
-                    f"Em que posso ajudar?",
+                    self._pick_variant("saudacao_bem", _GREETING_WELL)
+                    .format(suffix=suffix),
                     route="social", confidence=0.97,
                 )
+            pool = list(_GREETING_PLAIN)
+            topic = self.state.last_topic
+            if topic and self.state.entities:
+                pool.append(
+                    "Olá{suffix}! Que bom continuar nossa conversa sobre "
+                    f"{self.memory.display(topic)}.")
             return AgentReply(
-                f"Olá{suffix}! Eu sou a Maria. Em que posso ajudar?",
+                self._pick_variant("saudacao", pool).format(suffix=suffix),
                 route="social", confidence=0.97,
             )
-        if intent_res.intent == "estado":
+        if intent == "estado":
             return AgentReply(
-                f"Estou bem, obrigada por perguntar! Em que posso ajudar?",
+                self._pick_variant("estado", _FEELING),
                 route="social", confidence=0.95,
             )
-        if intent_res.intent == "despedida":
+        if intent == "despedida":
             return AgentReply(
-                f"Até logo{suffix}! Foi bom conversar com você.",
+                self._pick_variant("despedida", _FAREWELL)
+                .format(suffix=suffix),
                 route="social", confidence=0.97,
             )
-        if intent_res.intent == "agradecimento":
+        if intent == "agradecimento":
             return AgentReply(
-                "De nada! Fico feliz em ajudar.",
+                self._pick_variant("agradecimento", _THANKS)
+                .format(suffix=suffix),
                 route="social", confidence=0.97,
             )
-        if intent_res.intent == "identidade":
+        if intent == "identidade":
             return AgentReply(
-                "Eu sou a Maria, uma inteligência artificial com uma camada "
-                "semântica e um pequeno transformer próprio em português. "
-                "Posso conversar, explicar conceitos, relacionar ideias e "
-                "aprender com você.",
+                self._pick_variant("identidade", _IDENTITY),
                 route="social", confidence=0.97,
             )
-        if intent_res.intent == "capacidades":
+        if intent == "capacidades":
             return AgentReply(
-                "Posso definir conceitos, responder relações e comparações, "
-                "lembrar do contexto da conversa, aprender fatos novos, "
-                "corrigir o que aprendi e fazer contas simples.",
+                self._pick_variant("capacidades", _CAPABILITIES),
+                route="social", confidence=0.97,
+            )
+        if intent == "aprendizagem":
+            return AgentReply(
+                self._pick_variant("aprendizagem", _LEARNING),
                 route="social", confidence=0.97,
             )
         return AgentReply(

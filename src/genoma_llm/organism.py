@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .genome_v5 import GenomeV5
 
@@ -269,6 +269,56 @@ def grow_spec(spec: OrganismSpec, add_layers: int = 0,
     )
 
 
+# -- conversão denso -> MoE -------------------------------------------------
+
+def moeify_spec(spec: OrganismSpec, n_experts: int,
+                top_k: int | None = None) -> OrganismSpec:
+    """Converte todos os blocos em MoE sem mudar d_model/contexto.
+
+    É o caminho de crescimento acumulativo quando o corpo nasceu
+    denso: cada FFN vira uma banca de `n_experts` experts e só
+    `top_k` são atravessados por token — os parâmetros totais
+    multiplicam pelo fator de experts enquanto os ativos quase não
+    mudam. O transplante de pesos (inherit_weights) copia a FFN
+    densa para TODOS os experts, então o filho nasce funcionalmente
+    idêntico ao pai e com capacidade ociosa para divergir no treino.
+    """
+    n_experts = max(2, int(n_experts))
+    top_k = min(int(top_k or 1), n_experts)
+    moe_mask = tuple(True for _ in range(spec.n_layer))
+    total, active = _counts(spec.vocab_size, spec.d_model, spec.n_layer,
+                            spec.context, spec.ffn_dim, n_experts,
+                            top_k, moe_mask)
+    return replace(spec, n_experts=n_experts, top_k=top_k,
+                   moe_mask=moe_mask, params_total=total,
+                   params_active=active)
+
+
+# nn.Linear guarda peso como (out, in); o expert MoE espera
+# (in, out) porque o forward faz `x @ w`. Pesos precisam de
+# transposta; vieses têm a mesma forma.
+_DENSE_FFN_TO_MOE = {
+    "w1": ("0.weight", True), "b1": ("0.bias", False),
+    "w2": ("2.weight", True), "b2": ("2.bias", False),
+}
+
+
+def _dense_ffn_alias(key: str) -> tuple[str, bool] | None:
+    """Mapeia `blocks.i.ffn.w1` -> (`blocks.i.ffn.0.weight`, transpose).
+
+    Permite que inherit_weights transplante uma FFN densa para dentro
+    de um bloco MoE: os pesos são copostos (broadcast) para todos os
+    experts, preservando o comportamento do pai.
+    """
+    import re
+    match = re.match(r"(blocks\.\d+)\.ffn\.(w1|w2|b1|b2)$", key)
+    if not match:
+        return None
+    block, which = match.groups()
+    dense_key, transpose = _DENSE_FFN_TO_MOE[which]
+    return f"{block}.ffn.{dense_key}", transpose
+
+
 def inherit_weights(old_model, new_model) -> list[str]:
     """Transplanta pesos compatíveis do organismo-pai para o filho.
 
@@ -284,12 +334,26 @@ def inherit_weights(old_model, new_model) -> list[str]:
     import torch
     with torch.no_grad():
         for key, new_tensor in new_state.items():
-            if key not in old_state:
+            transpose = False
+            old_tensor = old_state.get(key)
+            if old_tensor is None:
+                alias = _dense_ffn_alias(key)
+                if alias is not None:
+                    alias_key, transpose = alias
+                    old_tensor = old_state.get(alias_key)
+            if old_tensor is None:
                 continue
-            old_tensor = old_state[key]
+            if transpose:
+                old_tensor = old_tensor.t()
             if old_tensor.shape == new_tensor.shape:
                 new_tensor.copy_(old_tensor.to(new_tensor.device))
                 copied.append(key)
+            elif (old_tensor.ndim == new_tensor.ndim - 1
+                  and tuple(new_tensor.shape[1:]) == tuple(old_tensor.shape)):
+                # FFN densa -> expert MoE: copia os pesos para todos
+                # os experts (broadcast na dimensão de experts).
+                new_tensor.copy_(old_tensor.to(new_tensor.device))
+                copied.append(key + " (denso->moe)")
             elif (old_tensor.ndim == new_tensor.ndim
                   and old_tensor.shape[1:] == new_tensor.shape[1:]
                   and old_tensor.shape[0] < new_tensor.shape[0]

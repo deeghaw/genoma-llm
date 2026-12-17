@@ -23,6 +23,7 @@ INTENTS = [
     "agradecimento",
     "identidade",
     "capacidades",
+    "aprendizagem",
     "estado",
     "afirmacao",
     "correcao",
@@ -71,6 +72,15 @@ TRAIN_EXAMPLES: list[tuple[str, str]] = [
     ("quais são suas capacidades?", "capacidades"),
     ("o que você sabe fazer?", "capacidades"),
     ("como você pode ajudar?", "capacidades"),
+    ("como você aprende?", "aprendizagem"),
+    ("você aprende?", "aprendizagem"),
+    ("o que você está aprendendo?", "aprendizagem"),
+    ("como você foi treinada?", "aprendizagem"),
+    ("de onde vem o seu conhecimento?", "aprendizagem"),
+    ("como você guarda o que aprende?", "aprendizagem"),
+    ("o que te ensina?", "aprendizagem"),
+    ("como você pensa?", "aprendizagem"),
+    ("como você funciona por dentro?", "aprendizagem"),
     ("o que é um mamífero?", "pergunta_definicao"),
     ("o que é a água?", "pergunta_definicao"),
     ("o que significa ave?", "pergunta_definicao"),
@@ -150,6 +160,9 @@ HELD_OUT_EXAMPLES: list[tuple[str, str]] = [
     ("o que você consegue fazer?", "capacidades"),
     ("me diga suas habilidades", "capacidades"),
     ("quais são seus recursos?", "capacidades"),
+    ("como você adquire conhecimento?", "aprendizagem"),
+    ("o que você está estudando?", "aprendizagem"),
+    ("me explica como você aprende", "aprendizagem"),
     ("como está se sentindo?", "estado"),
     ("você está tranquila?", "estado"),
     ("o que é fotossíntese?", "pergunta_definicao"),
@@ -207,13 +220,21 @@ _RULES: list[tuple[str, re.Pattern[str], float]] = [
         r"\b(?:obrigad[oa]|valeu|agradeco|grato|grata)\b"), 3.0),
     ("identidade", re.compile(
         r"\b(?:quem e voce|qual (?:e )?o seu nome|como voce se chama|"
-        r"se apresente|se apresentar|qual (?:e )?teu nome|seu nome e)\b"), 4.0),
+        r"se apresente|se apresentar|qual (?:e )?teu nome|seu nome e|"
+        r"como e (?:o )?(?:seu|teu) nome)\b"), 4.0),
     ("capacidades", re.compile(
         r"\b(?:o que voce (?:pode|consegue|sabe) fazer|"
         r"quais (?:sao )?(?:as |os )?(?:suas|tuas|seus|teus) "
         r"(?:capacidades|habilidades|recursos)|"
         r"me diga (?:suas|tuas|seus|teus) (?:habilidades|recursos)|"
         r"como voce pode ajudar|para que voce serve)\b"), 6.0),
+    ("aprendizagem", re.compile(
+        r"\b(?:como voce (?:aprende|aprendiz|foi treinad[ao]|guarda|"
+        r"lembra|funciona|pensa|raciocina|adquire|adquiriu)|"
+        r"o que voce (?:esta|ta|está) (?:aprendendo|estudando)|"
+        r"voce (?:aprende|esta aprendendo|ta aprendendo)|"
+        r"o que te ensina|de onde (?:vem|sai) (?:o )?seu conhecimento)\b"),
+     4.0),
     ("estado", re.compile(
         r"\b(?:como (?:voce )?esta|como vai|tudo bem|voce esta (?:bem|tranquil[oa])|"
         r"como se sente)\b"), 2.5),
@@ -273,6 +294,9 @@ _RULES: list[tuple[str, re.Pattern[str], float]] = [
         r"^(?:por (?:favor|gentileza)|liste|mostre|me (?:de|da|diga|mostre|"
         r"liste|explique)|quero que voce|mons?tre|informe|apresente)\b"), 2.5),
     ("pergunta_geral", re.compile(r"\?$"), 0.8),
+    # "Quem é o presidente...?" pergunta sobre terceiros, não sobre a Maria.
+    ("pergunta_geral", re.compile(
+        r"^quem\s+(?:e|eh|sao)\s+(?!voce\b|te\b)"), 3.0),
     ("afirmacao", re.compile(
         r"^(?:todo|toda|todos|todas|nenhum|nenhuma|o |a |os |as )?"
         r"[a-z][a-z\s]*?\s+(?:e|sao|tem|possuem|possui|pode|podem|"
