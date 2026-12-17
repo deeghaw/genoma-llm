@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -77,14 +78,22 @@ class GeminiAPIError(RuntimeError):
 
 
 class GeminiTutor:
-    def __init__(self, api_key: str, model: str = DEFAULT_MODEL) -> None:
+    def __init__(self, api_key: str, model: str = DEFAULT_MODEL,
+                 request_delay: float = 0.0) -> None:
         if not isinstance(api_key, str) or not api_key.strip() or len(api_key) > 500:
             raise ValueError("Informe uma chave válida da API Gemini.")
         if not isinstance(model, str) or not _MODEL_PATTERN.fullmatch(model):
             raise ValueError("O modelo deve ser um identificador Gemini válido.")
+        if (isinstance(request_delay, bool)
+                or not isinstance(request_delay, (int, float))
+                or not 0 <= request_delay <= 60):
+            raise ValueError("O intervalo entre chamadas deve estar entre 0 e 60 segundos.")
         self._api_key = api_key.strip()
         self.primary_model = model
         self.model = model
+        self.request_delay = float(request_delay)
+        self._request_lock = threading.Lock()
+        self._last_request_at: float | None = None
 
     def generate_json(self, system_instruction: str, prompt: str,
                       response_schema: dict) -> dict:
@@ -92,6 +101,7 @@ class GeminiTutor:
         failures = []
         for index, model in enumerate(candidates):
             try:
+                self._wait_for_request_window()
                 result = self._generate_json(
                     model, system_instruction, prompt, response_schema)
             except GeminiAPIError as error:
@@ -108,6 +118,16 @@ class GeminiTutor:
             self.model = model
             return result
         raise GeminiAPIError("Nenhum modelo Gemini disponível concluiu a chamada.")
+
+    def _wait_for_request_window(self) -> None:
+        with self._request_lock:
+            if self._last_request_at is not None:
+                remaining = (
+                    self.request_delay - (time.monotonic() - self._last_request_at)
+                )
+                if remaining > 0:
+                    time.sleep(remaining)
+            self._last_request_at = time.monotonic()
 
     def _generate_json(self, model: str, system_instruction: str, prompt: str,
                        response_schema: dict) -> dict:
@@ -196,7 +216,9 @@ def _text(value, label: str, maximum: int) -> str:
 
 
 class LearningSession:
-    def __init__(self, topic: str, target_level: int, tutor: GeminiTutor) -> None:
+    def __init__(self, topic: str, target_level: int, tutor: GeminiTutor,
+                 model_version: str = "desconhecido",
+                 checkpoint: str | None = None) -> None:
         if not isinstance(topic, str) or not topic.strip() or len(topic) > 200:
             raise ValueError("O tema precisa conter de 1 a 200 caracteres.")
         if (isinstance(target_level, bool) or not isinstance(target_level, int)
@@ -205,11 +227,14 @@ class LearningSession:
         self.topic = topic.strip()
         self.target_level = target_level
         self.tutor = tutor
+        self.model_version = model_version
+        self.checkpoint = checkpoint
         self.current_level = 1
         self.completed = False
         self.lesson: dict | None = None
         self.last_lesson: dict | None = None
         self.last_assessment: dict | None = None
+        self.study_history: list[dict] = []
         self.attempts = 0
         self.generating = False
         self._lock = threading.RLock()
@@ -242,6 +267,53 @@ class LearningSession:
                 for item in self.lesson["questions"]
             ]
 
+    def study_context(self, maximum: int = 4000) -> str:
+        with self._lock:
+            notes = []
+            used = 0
+            for item in reversed(self.study_history):
+                assessment = item["assessment"]
+                note = {
+                    "nivel": item["level"],
+                    "aula": item["title"],
+                    "pontos_aprendidos": [
+                        point[:180] for point in item["key_points"]
+                    ],
+                    "nota": assessment["score"],
+                    "revisar": [
+                        result["feedback"][:200]
+                        for result in assessment["results"]
+                        if result["score"] < PASS_SCORE
+                    ],
+                }
+                encoded = json.dumps(note, ensure_ascii=False)
+                if used + len(encoded) > maximum:
+                    break
+                notes.insert(0, note)
+                used += len(encoded)
+            return json.dumps(notes, ensure_ascii=False) if notes else ""
+
+    def verified_training_texts(self) -> list[str]:
+        with self._lock:
+            texts = []
+            for item in self.study_history:
+                assessment = item["assessment"]
+                if not assessment["passed"]:
+                    continue
+                lines = [
+                    f"Aula: {item['title']}",
+                    item["explanation"],
+                    "Pontos-chave: " + "; ".join(item["key_points"]),
+                ]
+                for result in assessment["results"]:
+                    if result["score"] >= PASS_SCORE:
+                        lines.extend((
+                            f"Questão: {result['question']}",
+                            f"Resposta: {result['answer']}",
+                        ))
+                texts.append("\n".join(lines))
+            return texts
+
     def set_generating(self, generating: bool) -> None:
         if not isinstance(generating, bool):
             raise ValueError("O estado de geração precisa ser booleano.")
@@ -254,6 +326,8 @@ class LearningSession:
                 "active": True,
                 "topic": self.topic,
                 "model": self.model,
+                "model_version": self.model_version,
+                "checkpoint": self.checkpoint,
                 "level": min(self.current_level, self.target_level),
                 "target_level": self.target_level,
                 "level_name": (
@@ -263,6 +337,17 @@ class LearningSession:
                 "generating": self.generating,
                 "awaiting_assessment": self.lesson is not None,
                 "attempts": self.attempts,
+                "learned_lessons": len(self.study_history),
+                "learning_history": [
+                    {
+                        "level": item["level"],
+                        "title": item["title"],
+                        "score": item["assessment"]["score"],
+                        "passed": item["assessment"]["passed"],
+                        "key_points": list(item["key_points"]),
+                    }
+                    for item in self.study_history
+                ],
                 "last_assessment": self.last_assessment,
                 "lesson": self.public_lesson(),
             }
@@ -275,17 +360,43 @@ class LearningSession:
                 raise ValueError("Conclua a avaliação atual antes de gerar outra aula.")
             level = self.current_level
             previous = self.last_assessment
+            history = list(self.study_history)
             self.generating = True
         try:
-            return self._generate_lesson(level, previous, context)
+            return self._generate_lesson(level, previous, history, context)
         finally:
             with self._lock:
                 self.generating = False
 
     def _generate_lesson(self, level: int, previous: dict | None,
-                         context: str) -> dict:
+                         history: list[dict], context: str) -> dict:
         review = ""
-        if previous and not previous["passed"]:
+        if history:
+            study_notes = []
+            remaining = 6000
+            for item in reversed(history):
+                assessment = item["assessment"]
+                note = {
+                    "nivel": item["level"],
+                    "aula": item["title"],
+                    "pontos_aprendidos": [
+                        point[:180] for point in item["key_points"]
+                    ],
+                    "nota": assessment["score"],
+                    "aprovado": assessment["passed"],
+                    "revisar": [
+                        result["feedback"][:200]
+                        for result in assessment["results"]
+                        if result["score"] < PASS_SCORE
+                    ],
+                }
+                encoded = json.dumps(note, ensure_ascii=False)
+                if len(encoded) > remaining:
+                    break
+                study_notes.insert(0, note)
+                remaining -= len(encoded)
+            review = json.dumps(study_notes, ensure_ascii=False)
+        elif previous and not previous["passed"]:
             review = json.dumps(previous, ensure_ascii=False)
         source_context = context[:6000] if isinstance(context, str) else ""
         system_instruction = (
@@ -298,8 +409,8 @@ class LearningSession:
             f"Prepare uma aula de {self.topic} para o nível {level} "
             f"({LEVELS[level - 1]}), em uma trilha de {self.target_level} níveis. "
             "A aula deve ensinar antes de avaliar, ser clara, correta, "
-            "progressiva e adequada ao tema. Incorpore os erros anteriores "
-            "para reforçar os pontos fracos sem revelar respostas das novas "
+            "progressiva e adequada ao tema. Incorpore o histórico acumulado "
+            "do estudo e reforce os pontos fracos sem revelar respostas das novas "
             "questões.\n"
             "Retorne um objeto JSON com: title (string), explanation "
             "(string), key_points (array de 3 a 5 strings), questions "
@@ -410,6 +521,17 @@ class LearningSession:
             if self.current_level != level or self.lesson is None:
                 raise RuntimeError("O estado da avaliação mudou durante a correção.")
             self.attempts += 1
+            self.study_history.append({
+                "level": level,
+                "title": self.lesson["title"],
+                "explanation": self.lesson["explanation"],
+                "key_points": list(self.lesson["key_points"]),
+                "assessment": {
+                    "score": score,
+                    "passed": passed,
+                    "results": validated,
+                },
+            })
             self.lesson = None
             if passed:
                 self.current_level += 1

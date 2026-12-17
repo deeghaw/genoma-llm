@@ -90,9 +90,7 @@ def main() -> None:
                         help="checkpoint de origem V4 ou V5 "
                              "(padrão: checkpoint-<preset>.pt)")
     parser.add_argument("--saida", default=None,
-                        help="checkpoint de saída (padrão: "
-                             "checkpoint-dialogo.pt para V4, "
-                             "checkpoint-v5-dialogo.pt para V5)")
+                        help="checkpoint de saída (padrão: checkpoint de origem)")
     parser.add_argument("--seed", type=int, default=11)
     args = parser.parse_args()
 
@@ -236,9 +234,7 @@ def main() -> None:
     ]:
         print("conversa:", (prompt + reply(prompt)).replace("\n", " | "))
 
-    out = Path(args.saida) if args.saida else Path(
-        "data/checkpoint-v5-dialogo.pt" if is_v5
-        else "data/checkpoint-dialogo.pt")
+    out = Path(args.saida) if args.saida else ckpt_path
     out.parent.mkdir(parents=True, exist_ok=True)
     payload = {"model": model.state_dict(), "genome": genome,
                "vocab_size": tokenizer.vocab_size,
@@ -254,7 +250,13 @@ def main() -> None:
                 "dialogo_repeticoes"):
         if key in saved:
             payload[key] = saved[key]
-    torch.save(payload, out)
+    temporary = out.with_name(out.name + ".tmp")
+    try:
+        torch.save(payload, temporary)
+        temporary.replace(out)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
     diary = {
         "exemplos": len(examples),
         "passos": args.passos,

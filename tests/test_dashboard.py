@@ -77,9 +77,12 @@ class DashboardCommandTests(unittest.TestCase):
         self.assertEqual(experience[experience.index("--checkpoint") + 1], (
             str(Path("data") / "checkpoint-metade.pt")
         ))
+        self.assertEqual(experience[experience.index("--saida") + 1], (
+            str(Path("data") / "checkpoint-metade.pt")
+        ))
         self.assertEqual(dialogue[1], "run_dialogue.py")
         self.assertEqual(dialogue[dialogue.index("--saida") + 1], (
-            "data/checkpoint-dialogo.pt"
+            str(Path("data") / "checkpoint-leve.pt")
         ))
 
     def test_v5_commands_build_safe_arguments(self):
@@ -99,9 +102,17 @@ class DashboardCommandTests(unittest.TestCase):
         evolve = build_command("evolve_v5", {
             "population": 4, "generations": 2, "steps": 50,
             "budget_mib": 8,
+            "semantic_examples": 128, "semantic_cases": 12,
+            "semantic_weight": 2.0,
         })
         self.assertEqual(evolve[1], "run_evolve_v5.py")
         self.assertEqual(evolve[evolve.index("--geracoes") + 1], "2")
+        self.assertEqual(
+            evolve[evolve.index("--exemplos-semanticos") + 1], "128")
+        self.assertEqual(
+            evolve[evolve.index("--casos-semanticos") + 1], "12")
+        self.assertEqual(
+            evolve[evolve.index("--peso-semantica") + 1], "2.0")
 
         grow = build_command("grow", {
             "checkpoint": "checkpoint-v5.pt",
@@ -119,6 +130,8 @@ class DashboardCommandTests(unittest.TestCase):
             ("grow", {"checkpoint": "checkpoint-v4.pt"}),
             ("grow", {"out": "checkpoint-outside.pt"}),
             ("evolve_v5", {"population": 1000}),
+            ("evolve_v5", {"semantic_cases": 84}),
+            ("evolve_v5", {"semantic_examples": 0}),
         ):
             with self.subTest(action=action):
                 with self.assertRaises(ValueError):
@@ -259,8 +272,16 @@ class DashboardCommandTests(unittest.TestCase):
             'id="geminiApiKey"',
             'id="classroomTopic"',
             'id="classroomTarget"',
+            'id="classroomApiDelay"',
             'id="classroomQuestions"',
-            "Maria local · Gemini",
+            'id="classroomHistory"',
+            'id="v5SemanticExamples"',
+            'id="v5SemanticCases"',
+            'id="v5SemanticWeight"',
+            "Maria ${String(course.model_version).toUpperCase()}",
+            "Aprendizado acumulado",
+            "checkpoint atualizado mais recentemente é destacado",
+            "Prática recursiva",
             "Maria responder e avaliar",
             'value="gemini-3.5-flash-lite"',
             "3.1 e 2.5 Flash Lite",

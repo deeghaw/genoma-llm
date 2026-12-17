@@ -31,7 +31,19 @@
     }
     button, input, select, textarea { font: inherit; }
     button { cursor: pointer; }
-    .shell { max-width: 1440px; margin: auto; padding: 28px 32px 48px; }
+    .shell { display: flex; flex-direction: column; max-width: 1440px; margin: auto; padding: 28px 32px 48px; }
+    header { order: 0; }
+    .intro { order: 1; }
+    .workflow { order: 2; }
+    .stats { order: 3; }
+    #geneticsStage { order: 4; }
+    #acquisitionStage { order: 5; }
+    #trainingStage { order: 6; }
+    #practiceStage { order: 7; }
+    #classroomStage { order: 8; }
+    #conversationStage { order: 9; }
+    .footnote { order: 10; }
+    .shell > script { order: 11; }
     header {
       display: flex; align-items: center; justify-content: space-between;
       gap: 20px; margin-bottom: 30px;
@@ -250,6 +262,11 @@
     .classroom-lesson { white-space: pre-wrap; overflow-wrap: anywhere; color: #c8d8d1; margin: 10px 0; }
     .classroom-points { color: #c8d8d1; padding-left: 20px; }
     .classroom-points li { margin-top: 5px; }
+    .classroom-history { margin-top: 14px; color: var(--muted); font-size: 11px; }
+    .classroom-history summary { cursor: pointer; }
+    .classroom-history article { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; }
+    .classroom-history h4 { margin: 0 0 5px; color: #c8d8d1; font-size: 11px; }
+    .classroom-history ul { margin: 5px 0 0; padding-left: 18px; }
     .classroom-questions { display: grid; gap: 12px; margin-top: 14px; }
     .classroom-question { border: 1px solid #27353a; border-radius: 10px; background: #10181b; padding: 12px; }
     .classroom-question p { color: #d3e2dc; font-size: 12px; }
@@ -319,18 +336,18 @@
     <div id="errorBanner" class="error-banner" role="alert"></div>
     <section class="intro">
       <div>
-        <div class="eyebrow">Genoma V5 · ciclo de vida do organismo</div>
-        <h1>Um genoma. Um corpo. Evolução contínua.</h1>
-        <p class="intro-copy">O genoma regulador desenvolve o corpo neural; o acervo ensina; a evolução melhora a genética; o crescimento expande sem esquecer. <strong>Checkpoints são explícitos:</strong> cada etapa parte do modelo escolhido e salva sua própria memória.</p>
+        <div class="eyebrow">Genética → organismo → inteligência</div>
+        <h1>Um genoma. Um corpo. Aprendizado recursivo.</h1>
+        <p class="intro-copy">A genética define o organismo; o acervo e a prática treinam o mesmo corpo; a aula acumula o estudo e avança por níveis. <strong>O checkpoint atualizado mais recentemente é destacado</strong> para identificar a versão ativa do aprendizado.</p>
       </div>
       <span id="jobTag" class="tag">Nenhuma tarefa</span>
     </section>
 
     <div class="pipeline workflow" aria-label="Fluxo de vida do organismo">
-      <span>01 · Acervo</span><b>→</b><span>02 · Currículo</span><b>→</b>
-      <span>03 · Treino</span><b>→</b><span>04 · Evoluir</span><b>→</b>
-      <span>05 · Crescer</span><b>→</b><span>06 · Praticar</span><b>→</b>
-      <span>07 · Conversar</span>
+      <span>01 · Genética</span><b>→</b><span>02 · Desenvolvimento</span><b>→</b>
+      <span>03 · Acervo</span><b>→</b><span>04 · Treino</span><b>→</b>
+      <span>05 · Prática recursiva</span><b>→</b><span>06 · Aula acumulativa</span><b>→</b>
+      <span>07 · Inteligência</span>
     </div>
 
     <section class="grid stats" aria-label="Métricas do modelo">
@@ -350,7 +367,7 @@
         <div id="modelShape" class="stat-note">Inicie um checkpoint para inspecionar</div>
       </article>
       <article class="stat">
-        <div class="stat-label">Corpo em execução</div>
+        <div class="stat-label">Checkpoint em execução</div>
         <div id="checkpointName" class="stat-value" style="font-size:17px">Nenhum</div>
         <div id="backendName" class="stat-note">Aguardando inicialização</div>
       </article>
@@ -362,9 +379,9 @@
     </section>
 
     <!-- ============ 01 · ACERVO ============ -->
-    <section class="stage">
+    <section id="acquisitionStage" class="stage">
       <div class="stage-head">
-        <span class="stage-num">01</span>
+        <span class="stage-num">03</span>
         <div><span class="stage-title">Adquirir acervo</span><br><span class="stage-sub">A base de conhecimento da Maria — tudo fica em <code>data/wiki/</code> com fonte, data e licença.</span></div>
       </div>
       <article class="panel acquisition-panel">
@@ -485,9 +502,9 @@
     </section>
 
     <!-- ============ 02 · ENSINO ============ -->
-    <section class="stage">
+    <section id="trainingStage" class="stage">
       <div class="stage-head">
-        <span class="stage-num">02</span>
+        <span class="stage-num">04</span>
         <div><span class="stage-title">Ensinar o corpo</span><br><span class="stage-sub">Currículo sintético + treino no acervo. O corpo V4 usa presets; o corpo V5 usa o genoma regulador.</span></div>
       </div>
       <article class="panel">
@@ -495,7 +512,7 @@
           <div>
             <div class="eyebrow">Passos 2 e 3 · ensino</div>
             <h2>Preparar e treinar</h2>
-            <p class="panel-description">Comandos executados localmente; o log acompanha a saída real dos scripts. Um processo por vez.</p>
+            <p class="panel-description">O treino e as práticas continuam o organismo selecionado. A lista identifica o checkpoint atualizado mais recentemente.</p>
           </div>
           <span class="tag">1 processo por vez</span>
         </div>
@@ -548,9 +565,9 @@
     </section>
 
     <!-- ============ 03 · AULA ============ -->
-    <section class="stage">
+    <section id="classroomStage" class="stage">
       <div class="stage-head">
-        <span class="stage-num">03</span>
+        <span class="stage-num">06</span>
         <div><span class="stage-title">Aula com Gemini</span><br><span class="stage-sub">Ensino intensivo por níveis; a Maria responde com o checkpoint local.</span></div>
       </div>
       <article class="panel classroom-panel">
@@ -558,7 +575,7 @@
           <div>
             <div class="eyebrow">Modo aula · Gemini</div>
             <h2>Ensino por níveis</h2>
-            <p class="panel-description">Gemini 3.5 Flash Lite ensina e corrige, com fallback para 3.1 e 2.5 Flash Lite. São cinco níveis; é preciso atingir 80% para avançar.</p>
+            <p class="panel-description">Gemini 3.5 Flash Lite ensina e corrige, com fallback para 3.1 e 2.5 Flash Lite. O ciclo avança sozinho após cada aprovação (80%) e pausa para revisão em caso de reprovação.</p>
           </div>
           <span id="classroomTag" class="tag">Nenhuma aula ativa</span>
         </div>
@@ -586,31 +603,39 @@
                 <option value="5">5 · Síntese</option>
               </select>
             </div>
+            <div class="control">
+              <label for="classroomApiDelay">Pausa entre chamadas Gemini (s)</label>
+              <input id="classroomApiDelay" type="number" min="0" max="60" value="10">
+            </div>
           </div>
           <div class="classroom-actions">
             <button id="classroomStartButton" class="button" type="button">Iniciar modo aula</button>
           </div>
-          <p class="classroom-disclosure">Inicialize um checkpoint da Maria na seção “Conversar” antes de começar. A Maria gera as respostas localmente; o tema, o material da aula, as respostas dela e trechos locais encontrados são enviados ao Google Gemini para ensino e correção. A chave não é gravada em arquivo nem exibida nos logs. A aula não altera automaticamente os pesos ou checkpoints.</p>
+          <p class="classroom-disclosure">Inicialize um checkpoint V4 ou V5 da Maria na seção “Conversar” antes de começar. A Maria gera as respostas localmente; o tema, o material da aula, as respostas dela e trechos locais encontrados são enviados ao Google Gemini para ensino e correção. A chave não é gravada em arquivo nem exibida nos logs. Cada avaliação aprovada incorpora o conteúdo validado aos pesos do mesmo checkpoint ativo; a versão é detectada automaticamente.</p>
         </div>
         <div id="classroomActive" hidden>
           <div id="classroomProgress" class="classroom-progress" aria-live="polite"></div>
           <h3 id="classroomLessonTitle"></h3>
           <div id="classroomExplanation" class="classroom-lesson"></div>
           <ul id="classroomPoints" class="classroom-points"></ul>
+          <details id="classroomHistory" class="classroom-history">
+            <summary>Aprendizado acumulado · <span id="classroomHistoryCount">0</span> aulas</summary>
+            <div id="classroomHistoryContent"></div>
+          </details>
           <div id="classroomQuestions" class="classroom-questions"></div>
           <div id="classroomAssessmentResult" class="classroom-result" role="status" aria-live="polite"></div>
           <div class="classroom-actions">
             <button id="classroomNextButton" class="button secondary" type="button" hidden>Próxima aula</button>
-            <button id="classroomStopButton" class="button danger" type="button">Encerrar aula</button>
+            <button id="classroomStopButton" class="button danger" type="button">Encerrar ciclo</button>
           </div>
         </div>
       </article>
     </section>
 
     <!-- ============ 04/05 · EVOLUIR E CRESCER ============ -->
-    <section class="stage">
+    <section id="geneticsStage" class="stage">
       <div class="stage-head">
-        <span class="stage-num">04</span>
+        <span class="stage-num">01</span>
         <div><span class="stage-title">Evoluir a genética e crescer o corpo</span><br><span class="stage-sub">A evolução V5 seleciona genomas reguladores (MoE, contexto, plasticidade); o crescimento expande um checkpoint vivo preservando o que ele já sabe. Nada sobrescreve o original.</span></div>
       </div>
       <article class="panel">
@@ -618,13 +643,13 @@
           <div>
             <div class="eyebrow">Passos 4 e 5 · genética</div>
             <h2>Evolução V5 e crescimento</h2>
-            <p class="panel-description">Cada avaliação vira uma linha em <code>results/v5-lineage.jsonl</code> com fitness, val_loss, prova e parâmetros totais/ativos. O campeão fica em <code>data/genome-v5.json</code>.</p>
+            <p class="panel-description">Cada avaliação vira uma linha em <code>results/v5-lineage.jsonl</code> com fitness, prova, métricas semânticas e parâmetros totais/ativos. O campeão fica em <code>data/genome-v5.json</code>.</p>
           </div>
           <span class="tag">genoma regulador</span>
         </div>
 
         <div class="action-card">
-          <div class="action-top"><div><h3>Evoluir genoma V5</h3><p>População de genomas reguladores; cada um desenvolve um organismo e é avaliado por validação + prova de raciocínio − custo de parâmetros. Niching mantém corpos estruturalmente diferentes.</p></div><span class="tag">run_evolve_v5.py</span></div>
+          <div class="action-top"><div><h3>Evoluir genoma V5</h3><p>Cada organismo aprende com acervo + SFT semântico (um passo em cada quatro), e a seleção considera perda semântica reservada e acurácia no benchmark. Niching mantém corpos estruturalmente diferentes.</p></div><span class="tag">run_evolve_v5.py</span></div>
           <div class="action-bottom">
             <div class="controls-grid">
               <div class="control"><label for="v5Population">População</label><input id="v5Population" type="number" min="2" max="12" value="4"></div>
@@ -632,6 +657,9 @@
               <div class="control"><label for="v5Steps">Passos/indivíduo</label><input id="v5Steps" type="number" min="10" max="1000" value="60"></div>
               <div class="control"><label for="v5Budget">Orçamento (MiB)</label><input id="v5Budget" type="number" min="4" max="128" value="16"></div>
               <div class="control"><label for="v5Vram">VRAM máx. (%)</label><input id="v5Vram" type="number" min="30" max="98" value="85"></div>
+              <div class="control"><label for="v5SemanticExamples">Exemplos SFT semântico</label><input id="v5SemanticExamples" type="number" min="1" max="3000" value="256"></div>
+              <div class="control"><label for="v5SemanticCases">Casos do benchmark semântico</label><input id="v5SemanticCases" type="number" min="1" max="83" value="16"></div>
+              <div class="control"><label for="v5SemanticWeight">Peso da acurácia semântica</label><input id="v5SemanticWeight" type="number" min="0" max="10" step="0.1" value="1.5"></div>
             </div>
             <button class="button secondary action-button" data-action="evolve_v5">Evoluir genoma</button>
           </div>
@@ -658,9 +686,9 @@
     </section>
 
     <!-- ============ 06 · PRATICAR ============ -->
-    <section class="stage">
+    <section id="practiceStage" class="stage">
       <div class="stage-head">
-        <span class="stage-num">06</span>
+        <span class="stage-num">05</span>
         <div><span class="stage-title">Praticar: experiência e diálogo</span><br><span class="stage-sub">STaR com verificação e SFT de diálogo — funcionam em corpos V4 e V5.</span></div>
       </div>
       <article class="panel">
@@ -704,7 +732,7 @@
     </section>
 
     <!-- ============ 07 · CONVERSAR ============ -->
-    <section class="stage">
+    <section id="conversationStage" class="stage">
       <div class="stage-head">
         <span class="stage-num">07</span>
         <div><span class="stage-title">Conversar com a Maria</span><br><span class="stage-sub">Carregue qualquer checkpoint — V4 ou V5 — e converse localmente.</span></div>
@@ -798,6 +826,7 @@
     let sending = false;
     let lastSkillSignature = "";
     let lastClassroomSignature = "";
+    let lastLatestCheckpoint = "";
     let classroomBusy = false;
     let currentClassroom = null;
 
@@ -826,37 +855,49 @@
       while (box.childElementCount > 500) box.removeChild(box.firstChild);
       box.scrollTop = box.scrollHeight;
     }
-    function fillSelect(select, items, emptyLabel) {
+    function fillSelect(select, items, emptyLabel, latestName) {
       select.replaceChildren();
       if (!items.length) {
         select.add(new Option(emptyLabel, ""));
         return;
       }
       for (const item of items) {
-        select.add(new Option(`${item.name} · ${(item.bytes / 1048576).toFixed(1)} MiB`, item.name));
+        const latestLabel = item.name === latestName ? " · mais recente" : "";
+        select.add(new Option(`${item.name} · ${(item.bytes / 1048576).toFixed(1)} MiB${latestLabel}`, item.name));
       }
     }
     function checkpointsToSelect(status) {
-      const v4 = status.checkpoints || [];
-      const v5 = status.checkpoints_v5 || [];
-      const all = [...v4, ...v5];
+      const byUpdated = (left, right) =>
+        new Date(right.updated_at || 0) - new Date(left.updated_at || 0);
+      const v4 = [...(status.checkpoints || [])].sort(byUpdated);
+      const v5 = [...(status.checkpoints_v5 || [])].sort(byUpdated);
+      const all = [...v4, ...v5].sort(byUpdated);
+      const latest = all[0]?.name || "";
+      const latestChanged = Boolean(latest && latest !== lastLatestCheckpoint);
       for (const select of document.querySelectorAll(".ck-v4")) {
         const previous = select.value;
-        fillSelect(select, v4, "Nenhum checkpoint V4");
-        if (v4.some((item) => item.name === previous)) select.value = previous;
-        else if (v4.some((item) => item.name === "checkpoint-metade.pt")) select.value = "checkpoint-metade.pt";
+        const newestV4 = v4[0]?.name || "";
+        fillSelect(select, v4, "Nenhum checkpoint V4", newestV4);
+        if (v4.some((item) => item.name === previous)
+            && !(latestChanged && previous === lastLatestCheckpoint)) select.value = previous;
+        else if (newestV4) select.value = newestV4;
       }
       for (const select of document.querySelectorAll(".ck-v5")) {
         const previous = select.value;
-        fillSelect(select, v5, "Nenhum checkpoint V5");
-        if (v5.some((item) => item.name === previous)) select.value = previous;
+        const newestV5 = v5[0]?.name || "";
+        fillSelect(select, v5, "Nenhum checkpoint V5", newestV5);
+        if (v5.some((item) => item.name === previous)
+            && !(latestChanged && previous === lastLatestCheckpoint)) select.value = previous;
+        else if (newestV5) select.value = newestV5;
       }
       for (const select of document.querySelectorAll(".ck-all")) {
         const previous = select.value;
-        fillSelect(select, all, "Nenhum checkpoint");
-        if (all.some((item) => item.name === previous)) select.value = previous;
-        else if (all.some((item) => item.name === "checkpoint-metade.pt")) select.value = "checkpoint-metade.pt";
+        fillSelect(select, all, "Nenhum checkpoint", latest);
+        if (all.some((item) => item.name === previous)
+            && !(latestChanged && previous === lastLatestCheckpoint)) select.value = previous;
+        else if (latest) select.value = latest;
       }
+      lastLatestCheckpoint = latest;
     }
     function sourceLabel(source) {
       return {
@@ -915,8 +956,8 @@
         }
       }
     }
-    function renderClassroom(course) {
-      const signature = JSON.stringify(course);
+    function renderClassroom(course, job) {
+      const signature = JSON.stringify({ course, job });
       if (signature === lastClassroomSignature) return;
       lastClassroomSignature = signature;
       currentClassroom = course;
@@ -932,15 +973,23 @@
       }
       setup.hidden = true;
       active.hidden = false;
+      const busy = Boolean(job && ["running", "stopping"].includes(job.status));
       tag.textContent = course.completed ? "Trilha concluída" : `Nível ${course.level}/${course.target_level}`;
-      tag.classList.toggle("ready", course.completed);
+      if (busy) tag.textContent = "Ciclo autônomo em andamento";
+      else if (job?.status === "failed") tag.textContent = "Aula pausada · requer revisão";
+      tag.classList.toggle("ready", course.completed || busy);
 
       const progress = $("classroomProgress");
       progress.replaceChildren();
       const summary = document.createElement("span");
-      summary.textContent = `${course.topic} · Maria local · Gemini ${course.model}`;
+      const localModel = course.model_version
+        ? `Maria ${String(course.model_version).toUpperCase()} · ${course.checkpoint}`
+        : "Maria local";
+      summary.textContent = `${course.topic} · ${localModel} · Gemini ${course.model}`;
       const level = document.createElement("strong");
-      level.textContent = course.completed
+      level.textContent = busy
+        ? `Processando ${job.operation === "assessment" ? "avaliação" : "aula"} · aguarde`
+        : course.completed
         ? `Meta atingida · ${course.target_level}/${course.target_level}`
         : `Nível ${course.level}/${course.target_level} · ${course.level_name}`;
       progress.append(summary, level);
@@ -958,6 +1007,23 @@
         const item = document.createElement("li");
         item.textContent = point;
         points.append(item);
+      }
+      const history = course.learning_history || [];
+      $("classroomHistoryCount").textContent = numberFormat.format(history.length);
+      const historyContent = $("classroomHistoryContent");
+      historyContent.replaceChildren();
+      for (const item of history) {
+        const card = document.createElement("article");
+        const title = document.createElement("h4");
+        title.textContent = `Nível ${item.level} · ${item.title} · ${item.score}%`;
+        const list = document.createElement("ul");
+        for (const keyPoint of item.key_points || []) {
+          const point = document.createElement("li");
+          point.textContent = keyPoint;
+          list.append(point);
+        }
+        card.append(title, list);
+        historyContent.append(card);
       }
       const questions = $("classroomQuestions");
       questions.replaceChildren();
@@ -988,20 +1054,25 @@
       } else if (course.completed) {
         resultBox.textContent = `Parabéns! A meta de nível ${course.target_level} foi concluída.`;
       }
+      if (job?.status === "failed" && job.error) {
+        resultBox.textContent += `${resultBox.textContent ? "\n\n" : ""}Ciclo pausado: ${job.error}`;
+      } else if (job?.status === "stopping") {
+        resultBox.textContent = "Interrupção solicitada; a etapa atual será finalizada.";
+      }
       const next = $("classroomNextButton");
-      next.hidden = course.completed || course.generating;
+      next.hidden = course.completed || busy;
       next.textContent = course.awaiting_assessment
         ? "Maria responder e avaliar"
         : course.last_assessment?.passed
           ? "Próxima aula"
           : "Reestudar e repetir";
-      next.disabled = classroomBusy || course.generating;
-      $("classroomStopButton").disabled = classroomBusy;
+      next.disabled = classroomBusy || course.generating || busy;
+      $("classroomStopButton").disabled = classroomBusy || job?.status === "stopping";
     }
     function renderStatus(status) {
       checkpointsToSelect(status);
       renderCorpus(status.corpus);
-      renderClassroom(status.classroom);
+      renderClassroom(status.classroom, status.classroom_job);
       $("lineageCount").textContent = numberFormat.format(status.lineage_events || 0);
       renderSkills(status.skills || []);
       const hasV4 = (status.checkpoints || []).length > 0;
@@ -1017,7 +1088,9 @@
       document.querySelectorAll("#suggestionChips .chip").forEach((chip) => {
         chip.disabled = $("chatInput").disabled || sending;
       });
-      $("modelTag").textContent = model ? "Modelo ativo" : "Desligado";
+      $("modelTag").textContent = model
+        ? `Modelo ${String(model.version || "").toUpperCase()} ativo`
+        : "Desligado";
       $("modelTag").classList.toggle("ready", Boolean(model));
       if (model) {
         $("neuronCount").textContent = numberFormat.format(model.neurons);
@@ -1108,7 +1181,10 @@
         generations: Number($("v5Generations").value),
         steps: Number($("v5Steps").value),
         budget_mib: Number($("v5Budget").value),
-        vram_frac: Number($("v5Vram").value) / 100
+        vram_frac: Number($("v5Vram").value) / 100,
+        semantic_examples: Number($("v5SemanticExamples").value),
+        semantic_cases: Number($("v5SemanticCases").value),
+        semantic_weight: Number($("v5SemanticWeight").value)
       };
       if (action === "grow") return {
         checkpoint: $("growCheckpoint").value || "checkpoint-v5.pt",
@@ -1370,11 +1446,12 @@
             api_key: apiKey,
             model: $("geminiModel").value.trim(),
             topic: $("classroomTopic").value.trim(),
-            target_level: Number($("classroomTarget").value)
+            target_level: Number($("classroomTarget").value),
+            api_delay_seconds: Number($("classroomApiDelay").value)
           })
         });
         lastClassroomSignature = "";
-        renderClassroom(result.course);
+        renderClassroom(result.course, result.classroom_job);
       } catch (error) {
         showError(error.message);
       } finally {
@@ -1392,7 +1469,7 @@
           method: "POST", body: "{}"
         });
         lastClassroomSignature = "";
-        renderClassroom(result.course);
+        renderClassroom(result.course, result.classroom_job);
       } catch (error) {
         showError(error.message);
       } finally {
@@ -1404,11 +1481,11 @@
       clearError();
       setClassroomBusy(true);
       try {
-        await request("/api/classroom/stop", {
+        const result = await request("/api/classroom/stop", {
           method: "POST", body: "{}"
         });
         lastClassroomSignature = "";
-        renderClassroom(null);
+        if (!result.stopping) renderClassroom(null);
       } catch (error) {
         showError(error.message);
       } finally {

@@ -8,8 +8,8 @@ entram num replay buffer para não esquecer o que já aprendeu.
 
 O formato padrão é diálogo ("Usuário: Problema: ... / Maria: ..."), o
 mesmo do chat; `--formato direto` usa "Problema: ... / Resposta: ...".
-O checkpoint de origem não é sobrescrito: o resultado vai para
-data/checkpoint-experiencia.pt.
+O checkpoint de origem é atualizado recursivamente; `--saida` permite
+escolher explicitamente outro destino.
 
 Uso: py run_experience.py [--rodadas 5] [--problemas 40] [--tentativas 8]
 """
@@ -87,9 +87,7 @@ def main() -> None:
                         help="checkpoint de origem V4 ou V5 "
                              "(padrão: checkpoint-<preset>.pt)")
     parser.add_argument("--saida", default=None,
-                        help="checkpoint de saída (padrão: "
-                             "checkpoint-experiencia.pt para V4, "
-                             "checkpoint-v5-experiencia.pt para V5)")
+                        help="checkpoint de saída (padrão: checkpoint de origem)")
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
 
@@ -222,9 +220,7 @@ def main() -> None:
               f"loss final {last_loss:.3f})")
 
     probe("depois da experiência", probe_seed)
-    out = Path(args.saida) if args.saida else Path(
-        "data/checkpoint-v5-experiencia.pt" if is_v5
-        else "data/checkpoint-experiencia.pt")
+    out = Path(args.saida) if args.saida else ckpt_path
     out.parent.mkdir(parents=True, exist_ok=True)
     payload = {"model": model.state_dict(), "genome": genome,
                "vocab_size": tokenizer.vocab_size,
@@ -240,7 +236,13 @@ def main() -> None:
         payload["curriculo_repeticoes"] = saved["curriculo_repeticoes"]
     if "dialogo_repeticoes" in saved:
         payload["dialogo_repeticoes"] = saved["dialogo_repeticoes"]
-    torch.save(payload, out)
+    temporary = out.with_name(out.name + ".tmp")
+    try:
+        torch.save(payload, temporary)
+        temporary.replace(out)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
     (out.parent / "diario-experiencia.json").write_text(
         json.dumps(diary, ensure_ascii=False, indent=2), encoding="utf-8")
     note = ("checkpoint de origem atualizado"

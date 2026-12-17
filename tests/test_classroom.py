@@ -3,9 +3,11 @@ import json
 import sys
 import unittest
 import urllib.error
+from threading import Event
 from io import StringIO
 from contextlib import redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
@@ -15,6 +17,7 @@ from genoma_llm.classroom import (
     GeminiTutor,
     LearningSession,
 )
+from genoma_llm.classroom_training import checkpoint_version, train_on_lessons
 from genoma_llm.dashboard import DashboardState
 
 
@@ -33,6 +36,16 @@ def lesson_response():
             for index in range(1, 6)
         ],
     }
+
+
+def configure_loaded_model(state):
+    state.model = object()
+    state.shape = SimpleNamespace(
+        n_layer=1, d_model=1, ffn_dim=1, context=4, learning_rate=0.001)
+    state.tokenizer = SimpleNamespace(vocab_size=1)
+    state.model_version = "v4"
+    state.loaded_checkpoint = "checkpoint-metade.pt"
+    state.checkpoint_signature = (1, 1)
 
 
 class FakeTutor:
@@ -125,6 +138,27 @@ class GeminiTutorTests(unittest.TestCase):
         ])
         self.assertEqual(tutor.model, "gemini-2.5-flash-lite")
 
+    def test_api_calls_respect_configured_delay(self):
+        response_body = {
+            "status": "completed",
+            "steps": [{
+                "type": "model_output",
+                "content": [{"type": "text", "text": '{"ok": true}'}],
+            }],
+        }
+        tutor = GeminiTutor("key", "gemini-test", request_delay=10)
+        with (
+            patch("genoma_llm.classroom.time.sleep") as sleep,
+            patch("genoma_llm.classroom.urllib.request.urlopen",
+                  return_value=FakeResponse(
+                      json.dumps(response_body).encode("utf-8"))),
+        ):
+            tutor.generate_json("system", "first", {"type": "object"})
+            tutor.generate_json("system", "second", {"type": "object"})
+
+        sleep.assert_called_once()
+        self.assertGreater(sleep.call_args.args[0], 0)
+
     def test_invalid_key_model_and_provider_json_are_rejected(self):
         with self.assertRaises(ValueError):
             GeminiTutor("", "gemini-example")
@@ -151,6 +185,124 @@ class GeminiTutorTests(unittest.TestCase):
         self.assertEqual(open_url.call_count, 1)
 
 
+class ClassroomTrainingTests(unittest.TestCase):
+    def test_checkpoint_version_is_detected_from_saved_structure(self):
+        self.assertEqual(
+            checkpoint_version({"spec": {}, "model": {}}), "v5")
+        self.assertEqual(
+            checkpoint_version({"genome": {}, "vocab_size": 10, "model": {}}),
+            "v4",
+        )
+        with self.assertRaises(ValueError):
+            checkpoint_version({"model": {}})
+
+    def test_online_training_supports_v4_and_v5_forward_signatures(self):
+        import torch
+        from torch import nn
+
+        class Tokenizer:
+            def encode(self, _text):
+                return [1, 2, 3, 4]
+
+        class V4Model(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.embedding = nn.Embedding(8, 4)
+                self.output = nn.Linear(4, 8)
+
+            def forward(self, tokens):
+                return self.output(self.embedding(tokens))
+
+        class V5Model(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.tok = nn.Embedding(8, 4)
+                self.pos = nn.Embedding(8, 4)
+                self.body = nn.Linear(4, 4)
+                self.head = nn.Linear(4, 8)
+
+            def forward(self, tokens, return_aux=False):
+                logits = self.head(self.body(
+                    self.tok(tokens) + self.pos(
+                        torch.arange(tokens.shape[1]).unsqueeze(0))))
+                if return_aux:
+                    return logits, logits.new_zeros(())
+                return logits
+
+        for version, model in (("v4", V4Model()), ("v5", V5Model())):
+            result = train_on_lessons(
+                model, Tokenizer(), ["aula aprovada"],
+                version=version, context=4, device="cpu",
+                learning_rate=0.001, weight_decay=0.0,
+            )
+            self.assertEqual(result["steps"], 4)
+            self.assertGreater(result["loss"], 0)
+            self.assertFalse(model.training)
+
+    def test_approved_class_updates_the_active_checkpoint_atomically(self):
+        import tempfile
+        import torch
+        from torch import nn
+
+        class Tokenizer:
+            def encode(self, _text):
+                return [1, 2, 3, 4]
+
+        class V4Model(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.embedding = nn.Embedding(8, 4)
+                self.output = nn.Linear(4, 8)
+
+            def forward(self, tokens):
+                return self.output(self.embedding(tokens))
+
+        model = V4Model()
+        initial = {
+            name: value.detach().clone()
+            for name, value in model.state_dict().items()
+        }
+        checkpoint = "checkpoint-metade.pt"
+        state = DashboardState()
+        state.model = model
+        state.tokenizer = Tokenizer()
+        state.shape = SimpleNamespace(context=4, learning_rate=0.001)
+        state.device = "cpu"
+        state.model_version = "v4"
+        state.loaded_checkpoint = checkpoint
+        state.checkpoint_metadata = {"genome": {}, "vocab_size": 8}
+        session = SimpleNamespace(
+            model_version="v4",
+            checkpoint=checkpoint,
+            verified_training_texts=lambda: ["material aprovado"],
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            data = root / "data"
+            data.mkdir()
+            path = data / checkpoint
+            torch.save({
+                **state.checkpoint_metadata,
+                "model": model.state_dict(),
+            }, path)
+            stat = path.stat()
+            state.checkpoint_signature = (stat.st_mtime_ns, stat.st_size)
+            with patch("genoma_llm.dashboard.PROJECT_ROOT", root):
+                result = state._train_classroom_weights(session)
+                saved = torch.load(path, map_location="cpu", weights_only=False)
+
+            self.assertEqual(result["steps"], 4)
+            self.assertEqual(checkpoint_version(saved), "v4")
+            self.assertEqual(saved["classroom_training_updates"], 1)
+            self.assertTrue(any(
+                not torch.equal(initial[name], saved["model"][name])
+                for name in initial
+            ))
+            stat = path.stat()
+            self.assertEqual(
+                state.checkpoint_signature, (stat.st_mtime_ns, stat.st_size))
+
+
 class LearningSessionTests(unittest.TestCase):
     def test_passed_assessment_advances_and_hides_answer_key(self):
         grading = {
@@ -172,6 +324,11 @@ class LearningSessionTests(unittest.TestCase):
         self.assertTrue(outcome["passed"])
         self.assertTrue(outcome["completed"])
         self.assertEqual(outcome["current_level"], 1)
+        self.assertEqual(session.snapshot()["learned_lessons"], 1)
+        self.assertEqual(
+            session.snapshot()["learning_history"][0]["key_points"],
+            ["Ponto A", "Ponto B", "Ponto C"],
+        )
 
     def test_failed_assessment_keeps_level_and_adapts_retry(self):
         grading = {
@@ -215,7 +372,7 @@ class LearningSessionTests(unittest.TestCase):
 
     def test_dashboard_keeps_key_out_of_status_and_terminal_events(self):
         state = DashboardState()
-        state.model = object()
+        configure_loaded_model(state)
         terminal = StringIO()
         tutor = FakeTutor([
             lesson_response(),
@@ -229,6 +386,8 @@ class LearningSessionTests(unittest.TestCase):
                   return_value=tutor),
             patch.object(state, "_classroom_context",
                          return_value="Trecho de referência."),
+            patch.object(state, "_train_classroom_weights",
+                         return_value={"loss": 1.0, "steps": 1}),
             patch.object(state, "_generate_response",
                          return_value={"response": "Resposta da Maria."}) as generate,
             redirect_stdout(terminal),
@@ -238,24 +397,124 @@ class LearningSessionTests(unittest.TestCase):
                 "model": "gemini-test",
                 "topic": "biologia",
                 "target_level": 1,
+                "api_delay_seconds": 0,
             })
+            state._classroom_thread.join(timeout=3)
 
         exposed = json.dumps({
             "course": result["course"],
+            "status": state.status(),
             "events": state.read_events(0),
             "terminal": terminal.getvalue(),
         })
         self.assertNotIn("private-api-key", exposed)
-        self.assertNotIn("reference_answer", json.dumps(result))
+        self.assertNotIn("reference_answer", json.dumps(exposed))
         self.assertEqual(generate.call_count, 5)
-        self.assertTrue(result["assessment"]["passed"])
+        self.assertEqual(result["classroom_job"]["status"], "running")
+        self.assertEqual(state.status()["classroom_job"]["status"], "completed")
+        self.assertTrue(state.classroom.snapshot()["last_assessment"]["passed"])
         self.assertEqual(
-            result["assessment"]["results"][0]["answer"], "Resposta da Maria."
+            state.classroom.snapshot()["last_assessment"]["results"][0]["answer"],
+            "Resposta da Maria.",
         )
         self.assertIn("Resposta da Maria.", tutor.prompts[-1][1])
         self.assertNotIn("Resposta manual", tutor.prompts[-1][1])
         with redirect_stdout(terminal):
             state.stop_classroom()
+
+    def test_classroom_returns_while_gemini_is_pending_and_advances_automatically(self):
+        entered_api = Event()
+        release_api = Event()
+        first_lesson = lesson_response()
+        second_lesson = lesson_response()
+        grading = {
+            "results": [
+                {"score": 100, "feedback": "Resposta adequada."}
+                for _ in range(5)
+            ],
+        }
+
+        class DelayedTutor(FakeTutor):
+            def generate_json(self, system_instruction, prompt, response_schema):
+                if not entered_api.is_set():
+                    entered_api.set()
+                    release_api.wait(timeout=2)
+                return super().generate_json(
+                    system_instruction, prompt, response_schema)
+
+        tutor = DelayedTutor([first_lesson, grading, second_lesson, grading])
+        state = DashboardState()
+        configure_loaded_model(state)
+        terminal = StringIO()
+        with (
+            patch("genoma_llm.dashboard.GeminiTutor", return_value=tutor),
+            patch.object(state, "_classroom_context", return_value=""),
+            patch.object(state, "_train_classroom_weights",
+                         return_value={"loss": 1.0, "steps": 1}),
+            patch.object(
+                state, "_generate_response",
+                return_value={"response": "Resposta da Maria."},
+            ) as generate,
+            redirect_stdout(terminal),
+        ):
+            result = state.start_classroom({
+                "api_key": "test-key",
+                "model": "gemini-test",
+                "topic": "biologia",
+                "target_level": 2,
+                "api_delay_seconds": 0,
+            })
+            self.assertEqual(result["classroom_job"]["status"], "running")
+            self.assertTrue(entered_api.wait(timeout=1))
+            self.assertEqual(state.status()["classroom_job"]["status"], "running")
+            release_api.set()
+            state._classroom_thread.join(timeout=3)
+
+        self.assertFalse(state._classroom_thread.is_alive())
+        self.assertEqual(state.status()["classroom_job"]["status"], "completed")
+        self.assertTrue(state.classroom.snapshot()["completed"])
+        self.assertEqual(state.classroom.snapshot()["learned_lessons"], 2)
+        self.assertEqual(len(tutor.prompts), 4)
+        self.assertIn('"nivel": 1', tutor.prompts[2][1])
+        self.assertIn("pontos_aprendidos", tutor.prompts[2][1])
+        self.assertIn('"nivel": 1', generate.call_args_list[5].args[0])
+        with redirect_stdout(terminal):
+            state.stop_classroom()
+
+    def test_stopping_an_inflight_classroom_is_nonblocking_and_cancels_cycle(self):
+        entered_api = Event()
+        release_api = Event()
+
+        class DelayedTutor(FakeTutor):
+            def generate_json(self, system_instruction, prompt, response_schema):
+                entered_api.set()
+                release_api.wait(timeout=2)
+                return lesson_response()
+
+        state = DashboardState()
+        configure_loaded_model(state)
+        terminal = StringIO()
+        with (
+            patch("genoma_llm.dashboard.GeminiTutor",
+                  return_value=DelayedTutor([])),
+            patch.object(state, "_classroom_context", return_value=""),
+            redirect_stdout(terminal),
+        ):
+            state.start_classroom({
+                "api_key": "test-key",
+                "model": "gemini-test",
+                "topic": "ciência",
+                "target_level": 1,
+                "api_delay_seconds": 0,
+            })
+            self.assertTrue(entered_api.wait(timeout=1))
+            self.assertTrue(state.stop_classroom()["stopping"])
+            self.assertTrue(state.stop_classroom()["stopping"])
+            release_api.set()
+            state._classroom_thread.join(timeout=3)
+
+        self.assertIsNone(state.classroom)
+        self.assertEqual(state.classroom_job["status"], "cancelled")
 
     def test_classroom_requires_a_loaded_local_maria_checkpoint(self):
         state = DashboardState()
@@ -267,11 +526,12 @@ class LearningSessionTests(unittest.TestCase):
                     "model": "gemini-test",
                     "topic": "ciência",
                     "target_level": 1,
+                    "api_delay_seconds": 0,
                 })
 
     def test_failed_maria_response_keeps_lesson_available_for_retry(self):
         state = DashboardState()
-        state.model = object()
+        configure_loaded_model(state)
         terminal = StringIO()
         with (
             patch("genoma_llm.dashboard.GeminiTutor",
@@ -281,18 +541,21 @@ class LearningSessionTests(unittest.TestCase):
                          side_effect=RuntimeError("Geração local falhou.")),
             redirect_stdout(terminal),
         ):
-            with self.assertRaisesRegex(RuntimeError, "Geração local falhou"):
-                state.start_classroom({
-                    "api_key": "test-key",
-                    "model": "gemini-test",
-                    "topic": "ciência",
-                    "target_level": 1,
-                })
+            result = state.start_classroom({
+                "api_key": "test-key",
+                "model": "gemini-test",
+                "topic": "ciência",
+                "target_level": 1,
+                "api_delay_seconds": 0,
+            })
+            state._classroom_thread.join(timeout=3)
 
         course = state.classroom.snapshot()
         self.assertTrue(course["awaiting_assessment"])
         self.assertFalse(course["generating"])
         self.assertEqual(len(course["lesson"]["questions"]), 5)
+        self.assertEqual(result["classroom_job"]["status"], "running")
+        self.assertEqual(state.status()["classroom_job"]["status"], "failed")
         self.assertIn("sessão foi mantida para nova tentativa",
                       terminal.getvalue())
         with redirect_stdout(terminal):

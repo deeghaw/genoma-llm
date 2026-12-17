@@ -69,10 +69,10 @@ Estado local verificado em 2026-12-16:
 - **Genoma evoluído** (`data/genome-evoluido.json`): fitness 5,1398, mas
   seu genoma **não corresponde** ao genoma guardado no checkpoint. Não
   trate esse candidato como se já fosse o corpo treinado.
-- **Checkpoints derivados**: `data/checkpoint-experiencia.pt` e
-  `data/checkpoint-dialogo.pt` existem para o mesmo genoma/vocabulário;
-  o diário antigo de experiência tem 20 rodadas (todas na dificuldade 0,
-  com 7–33 acertos em 100).
+- **Aprendizado recursivo**: experiência e diálogo atualizam o checkpoint
+  selecionado no próprio lugar, preservando genoma e identidade do corpo.
+  Checkpoints `checkpoint-experiencia.pt` e `checkpoint-dialogo.pt` são
+  artefatos legados; a UI destaca o arquivo atualizado mais recentemente.
 - **Prova de raciocínio** (`src/genoma_llm/reasoning.py`): 200 questões
   geradas por regra, semente nova a cada rodada, sempre fora do treino.
 
@@ -200,14 +200,15 @@ py run_experience.py --preset metade --checkpoint data/checkpoint-metade.pt --fo
   tipo, formato, loss e tamanho do replay.
 - O formato padrão é diálogo (`Usuário: Problema: ...\nMaria: ...`), o
   mesmo do chat; `--formato direto` usa `Problema: ...\nResposta: ...`.
-- Uma sonda da prova de raciocínio roda antes e depois da rodada; o
-  resultado vai para `data/checkpoint-experiencia.pt`.
+- Uma sonda da prova de raciocínio roda antes e depois da rodada; por padrão,
+  os pesos atualizados voltam ao checkpoint de origem (gravação atômica).
+  `--saida` permite criar deliberadamente outro checkpoint.
 
 ### 5. Formação de diálogo (SFT)
 
 ```powershell
 py run_dialogue.py --preset metade --checkpoint data/checkpoint-metade.pt
-# --passos 400 --exemplos 4000 --batch 16 --taxa ... --saida data/checkpoint-dialogo.pt
+# --passos 400 --exemplos 4000 --batch 16 --taxa ...
 ```
 
 - Treino supervisionado nas conversas de `dialogue.py`, com a perda
@@ -216,9 +217,21 @@ py run_dialogue.py --preset metade --checkpoint data/checkpoint-metade.pt
 - Split automático de treino/validação (10% das conversas), warmup,
   cosine decay, clipping de gradiente e seleção do melhor estado por
   validação a cada bloco de passos.
-- Ao final testa respostas para abertura (`Maria:`), saudação,
-  identidade, capacidades e tarefas em formato de diálogo; salva
-  `data/checkpoint-dialogo.pt` e `data/diario-dialogo.json`.
+- O checkpoint selecionado é atualizado atomicamente por padrão; use
+  `--saida` apenas para criar uma ramificação explícita. Ao final testa
+  respostas para abertura (`Maria:`), saudação,
+  identidade, capacidades e tarefas em formato de diálogo; salva o diário
+  em `data/diario-dialogo.json`.
+
+### Modo aula assíncrono
+
+A interface executa as chamadas de ensino e correção em segundo plano,
+mostra o andamento sem manter a requisição HTTP aberta e aplica uma pausa
+configurável entre chamadas Gemini (10 segundos por padrão). A trilha
+avança automaticamente após aprovação e integra aulas/avaliações anteriores
+ao contexto dos níveis seguintes; em caso de reprovação, pausa para revisão.
+O histórico vale para a sessão atual e não faz fine-tuning automático dos
+pesos do Transformer.
 
 ### 6. Primeira etapa de compreensão semântica
 
@@ -296,9 +309,11 @@ habilitada. As métricas das habilidades também não são convertidas em
 fitness genético: como
 essas duas habilidades são código determinístico independente do genoma,
 isso não mediria uma melhoria neural. A evolução existente continua
-comparando loss de validação com uma prova de raciocínio de questões
-geradas com sementes novas; os registros de uso das habilidades são
-mantidos separados do treino.
+mantendo a prova de raciocínio com sementes novas e agora também treina
+cada candidato com o currículo SFT semântico e o avalia em casos reservados
+do benchmark semântico. A seleção mede a resposta do próprio organismo,
+não o resultado da camada semântica determinística; os registros de uso
+das habilidades continuam separados do treino.
 
 ## Interface local
 
@@ -348,8 +363,10 @@ o servidor. As chamadas usam `store=false`; o tema, o conteúdo da aula, as
 respostas geradas pela Maria e, quando encontrados, trechos e citações do
 acervo local são enviados ao Google para gerar e corrigir as aulas. O avanço
 entre níveis e a adaptação às respostas valem para a sessão ativa; a avaliação
-não modifica automaticamente pesos ou checkpoints da Maria. Para treinar o
-modelo local, use separadamente o fluxo de treino e seus checkpoints explícitos.
+aprovada também faz fine-tuning local com o material verificado e atualiza,
+atomicamente, o mesmo checkpoint ativo. A interface detecta automaticamente
+se o modelo carregado é V4 ou V5 e aplica o caminho de treinamento compatível;
+as arquiteturas e seus tensores nunca são mesclados entre versões.
 
 O chat usa o formato `Usuário: ...\nMaria:` e aceita português natural,
 sem forçar o prefixo `Problema:`; tarefas de matemática podem ser

@@ -5,6 +5,8 @@ treina poucos passos no acervo e é avaliado por fitness composto:
 
     fitness = val_loss
               - peso_prova * nota_da_prova          (raciocínio)
+              + peso_semantico * perda_semantica
+              - bonus_semantico * acuracia_semantica
               + eff_weight * log10(params_total)   (custo do corpo)
 
 Diferenças em relação à evolução V4:
@@ -46,7 +48,97 @@ from genoma_llm.organism import (batch_for_context, develop_v5,
                                  estimate_training_bytes)
 from genoma_llm.organism_torch import OrganismV5
 from genoma_llm.reasoning import make_questions, score_questions
+from genoma_llm.semantic_benchmark import CASES, run_lm_condition
+from genoma_llm.semantic_curriculum import curriculum_examples
 from genoma_llm.wiki_forager import WikiForager
+
+
+def encode_semantic_example(tokenizer, example: str) -> tuple[list[int], list[int]]:
+    text = example.rstrip("\n") + "\n"
+    ids = tokenizer.encode(text)
+    labels = [-100] * len(ids)
+    raw_lines = text.splitlines(keepends=True)
+    spans: list[tuple[int, int]] = []
+    offset = 0
+    for line in raw_lines:
+        line_start = offset
+        offset += len(line.encode("utf-8"))
+        if line.startswith("Maria:"):
+            spans.append((line_start + len(b"Maria:"), offset))
+    token_start = 0
+    for index, token in enumerate(ids):
+        token_end = token_start + len(tokenizer.token_bytes(token))
+        if any(token_start >= start and token_end <= end
+               for start, end in spans):
+            labels[index] = token
+        token_start = token_end
+    return ids, labels
+
+
+def collate_semantic(items: list[tuple[list[int], list[int]]],
+                     indices: list[int], context: int,
+                     pad_id: int = 0):
+    import torch
+
+    xs, ys = [], []
+    for index in indices:
+        ids, labels = items[index]
+        xs.append(ids[-context:])
+        ys.append(labels[-context:])
+    max_len = max(len(sequence) for sequence in xs)
+    x = torch.full((len(xs), max_len), pad_id, dtype=torch.long)
+    y = torch.full((len(ys), max_len), -100, dtype=torch.long)
+    for row, (sequence, labels) in enumerate(zip(xs, ys)):
+        x[row, :len(sequence)] = torch.tensor(sequence, dtype=torch.long)
+        y[row, :len(labels)] = torch.tensor(labels, dtype=torch.long)
+    if not any(label != -100 for labels in ys for label in labels[1:]):
+        raise ValueError(
+            "o lote semântico não contém tokens de resposta treináveis")
+    return x[:, :-1], y[:, 1:]
+
+
+def select_semantic_cases(cases: list, count: int) -> list:
+    if count <= 0:
+        raise ValueError("a quantidade de casos semânticos precisa ser positiva")
+    categories: dict[str, list] = {}
+    for case in cases:
+        categories.setdefault(case.category, []).append(case)
+    selected = []
+    offsets = {category: 0 for category in categories}
+    while len(selected) < min(count, len(cases)):
+        progressed = False
+        for category, bucket in categories.items():
+            index = offsets[category]
+            if index < len(bucket):
+                selected.append(bucket[index])
+                offsets[category] += 1
+                progressed = True
+                if len(selected) == count:
+                    break
+        if not progressed:
+            break
+    return selected
+
+
+def semantic_lm_callback(model, tokenizer, device: str,
+                         context: int, max_new_tokens: int = 48):
+    import torch
+
+    def generate(prompt: str) -> str:
+        prompt_ids = tokenizer.encode(prompt)
+        generated: list[int] = []
+        for _ in range(max_new_tokens):
+            window = torch.tensor(
+                [(prompt_ids + generated)[-context:]], device=device)
+            with torch.no_grad():
+                token = int(model(window)[0, -1].float().argmax().item())
+            generated.append(token)
+            text = tokenizer.decode(generated)
+            if "\nUsuário:" in text or "\nMaria:" in text:
+                break
+        return tokenizer.decode(generated)
+
+    return generate
 
 
 def signature(spec) -> tuple:
@@ -72,6 +164,14 @@ def main() -> None:
     parser.add_argument("--cache", default="data/wiki")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--peso-prova", type=float, default=1.5)
+    parser.add_argument("--peso-semantica", type=float, default=1.5,
+                        help="bônus de acurácia no benchmark semântico")
+    parser.add_argument("--peso-perda-semantica", type=float, default=0.25,
+                        help="peso da perda de validação do currículo semântico")
+    parser.add_argument("--exemplos-semanticos", type=int, default=256,
+                        help="conversas SFT usadas por organismo candidato")
+    parser.add_argument("--casos-semanticos", type=int, default=16,
+                        help="casos balanceados do benchmark por candidato")
     parser.add_argument("--eff-weight", type=float, default=0.02,
                         help="penalidade por log10(params_total): "
                              "corpos gigantes não são de graça")
@@ -80,9 +180,19 @@ def main() -> None:
                         help="fatia máxima de VRAM permitida")
     parser.add_argument("--grad-checkpoint", action="store_true",
                         help="recomputa blocos no backward em cada "
-                             "avaliação: menos VRAM, ~15% mais lento")
+                             "avaliação: menos VRAM, ~15%% mais lento")
     parser.add_argument("--lineage", default="results/v5-lineage.jsonl")
     args = parser.parse_args()
+    if args.exemplos_semanticos < 1:
+        parser.error("--exemplos-semanticos precisa ser positivo")
+    if not 1 <= args.casos_semanticos <= len(CASES):
+        parser.error(
+            f"--casos-semanticos precisa estar entre 1 e {len(CASES)}")
+    if (not math.isfinite(args.peso_semantica)
+            or not math.isfinite(args.peso_perda_semantica)
+            or args.peso_semantica < 0
+            or args.peso_perda_semantica < 0):
+        parser.error("os pesos semânticos precisam ser finitos e não negativos")
 
     import torch
 
@@ -99,6 +209,27 @@ def main() -> None:
         tokenizer = BPETokenizer.train(text, vocab_size=args.vocab)
         tok_path.parent.mkdir(parents=True, exist_ok=True)
         tokenizer.save(tok_path)
+    reserved_turns = {
+        turn for case in CASES for turn in case.turns
+    }
+    semantic_train_items = [
+        encode_semantic_example(tokenizer, example)
+        for example in curriculum_examples(
+            split="train", count=args.exemplos_semanticos, seed=args.seed,
+            exclude_user_turns=reserved_turns)
+    ]
+    semantic_val_items = [
+        encode_semantic_example(tokenizer, example)
+        for example in curriculum_examples(
+            split="val", count=max(32, args.exemplos_semanticos // 4),
+            seed=args.seed, exclude_user_turns=reserved_turns)
+    ]
+    semantic_cases = select_semantic_cases(CASES, args.casos_semanticos)
+    print(
+        f"currículo semântico: {len(semantic_train_items)} conversas treino, "
+        f"{len(semantic_val_items)} validação; "
+        f"{len(semantic_cases)} casos reservados para benchmark"
+    )
     ids = tokenize_corpus(
         text, tokenizer,
         cache_path=Path(f"data/corpus-tokens-{args.vocab}.pt"), log=None)
@@ -142,13 +273,33 @@ def main() -> None:
 
         model.train()
         amp = device == "cuda"
-        for _ in range(args.passos):
-            x, y = batch(train_ids)
+        semantic_context = min(spec.context, 192)
+        semantic_batch_size = min(8, batch_size)
+        semantic_order: list[int] = []
+        semantic_cursor = 0
+        semantic_rng = random.Random(
+            args.seed + generation + int(genome.genome_id(), 16))
+        for step in range(args.passos):
+            is_semantic_step = (step + 1) % 4 == 0
+            if is_semantic_step:
+                if semantic_cursor + semantic_batch_size > len(semantic_order):
+                    semantic_order = list(range(len(semantic_train_items)))
+                    semantic_rng.shuffle(semantic_order)
+                    semantic_cursor = 0
+                indices = semantic_order[
+                    semantic_cursor:semantic_cursor + semantic_batch_size]
+                semantic_cursor += semantic_batch_size
+                x, y = collate_semantic(
+                    semantic_train_items, indices, semantic_context)
+                x, y = x.to(device), y.to(device)
+            else:
+                x, y = batch(train_ids)
             with torch.autocast(device_type="cuda", dtype=torch.bfloat16,
                                 enabled=amp):
                 logits, aux = model(x, return_aux=True)
                 loss = torch.nn.functional.cross_entropy(
-                    logits.view(-1, logits.size(-1)).float(), y.view(-1))
+                    logits.reshape(-1, logits.size(-1)).float(),
+                    y.reshape(-1))
                 if aux is not None:
                     loss = loss + 0.01 * aux
             optimizer.zero_grad()
@@ -174,8 +325,35 @@ def main() -> None:
 
             prova = score_questions(
                 make_questions(seed=proof_seed, per_kind=10), logprob)
+            semantic_losses = []
+            for start in range(0, len(semantic_val_items), semantic_batch_size):
+                indices = list(range(
+                    start, min(len(semantic_val_items),
+                               start + semantic_batch_size)))
+                x, y = collate_semantic(
+                    semantic_val_items, indices, semantic_context)
+                logits = model(x.to(device))
+                semantic_losses.append(
+                    torch.nn.functional.cross_entropy(
+                        logits.reshape(-1, tokenizer.vocab_size).float(),
+                        y.to(device).reshape(-1),
+                        ignore_index=-100,
+                    ).item()
+                )
+            semantic_val = sum(semantic_losses) / len(semantic_losses)
+            semantic_result = run_lm_condition(
+                cases=semantic_cases,
+                lm_callback=semantic_lm_callback(
+                    model, tokenizer, device, spec.context),
+            )
         eff = args.eff_weight * math.log10(max(2, spec.params_total))
-        fitness = val - args.peso_prova * prova["nota"] + eff
+        fitness = (
+            val
+            + args.peso_perda_semantica * semantic_val
+            - args.peso_prova * prova["nota"]
+            - args.peso_semantica * semantic_result["accuracy"]
+            + eff
+        )
         record = {
             "gen": generation,
             "genome_id": genome.genome_id(),
@@ -183,6 +361,11 @@ def main() -> None:
             "fitness": round(fitness, 4),
             "val_loss": round(val, 4),
             "prova": round(prova["nota"], 4),
+            "semantic_val_loss": round(semantic_val, 4),
+            "semantic_accuracy": semantic_result["accuracy"],
+            "semantic_passed": semantic_result["passed"],
+            "semantic_total": semantic_result["total"],
+            "semantic_case_ids": [case.id for case in semantic_cases],
             "eff_penalty": round(eff, 4),
             "params_total": spec.params_total,
             "params_active": spec.params_active,
@@ -191,8 +374,12 @@ def main() -> None:
         }
         with lineage_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record) + "\n")
-        print(f"  {spec.describe()} | val {val:.3f} prova "
-              f"{prova['nota']:.0%} fitness {fitness:.3f}")
+        print(
+            f"  {spec.describe()} | val {val:.3f} "
+            f"sem-val {semantic_val:.3f} "
+            f"sem {semantic_result['accuracy']:.0%} "
+            f"prova {prova['nota']:.0%} fitness {fitness:.3f}"
+        )
         del model, optimizer
         if device == "cuda":
             torch.cuda.empty_cache()

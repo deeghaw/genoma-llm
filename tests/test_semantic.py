@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
 
 from genoma_llm.semantic_agent import SemanticAgent
 from genoma_llm.semantic_benchmark import (
@@ -13,9 +14,35 @@ from genoma_llm.semantic_benchmark import (
 )
 from genoma_llm.semantic_curriculum import curriculum_examples
 from genoma_llm.semantic_text import fold
+from run_evolve_v5 import encode_semantic_example, select_semantic_cases
 
 
 class SemanticUnderstandingTests(unittest.TestCase):
+    def test_v5_semantic_sft_masks_user_turn_and_balances_probe_categories(self):
+        class ByteTokenizer:
+            def encode(self, text):
+                return list(text.encode("utf-8"))
+
+            def token_bytes(self, token):
+                return bytes([token])
+
+        ids, labels = encode_semantic_example(
+            ByteTokenizer(), "Usuário: pergunta\nMaria: resposta\n")
+        supervised = bytes(
+            token for token, label in zip(ids, labels) if label != -100
+        ).decode("utf-8")
+        self.assertEqual(supervised, " resposta\n")
+
+        cases = build_cases()
+        selected = select_semantic_cases(cases, 16)
+        self.assertEqual(len(selected), 16)
+        self.assertEqual(
+            len({case.id for case in selected}), len(selected))
+        self.assertEqual(
+            {case.category for case in selected},
+            {case.category for case in cases},
+        )
+
     def test_learns_novel_concept_inherits_and_corrects_episode(self):
         agent = SemanticAgent(use_fallback=False)
         agent.chat("Considere que o lumbo é um mamífero.")
